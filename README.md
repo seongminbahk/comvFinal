@@ -58,6 +58,16 @@ data/set2/frames/
 | E8 | reference frame first vs middle |
 | E9 | Set 2 (parallax) |
 
+## Report
+
+```bash
+brew install typst                 # once
+python report/build.py             # -> report/report.pdf, prints page count and TODOs left
+```
+
+`report/report.typ` (Korean) reads every number from `results/*/stats.json` through
+`report/generated/data.json`; the work log and the AI-use table come from `LOG.md` and `AI_USE.md`.
+
 ## Code
 
 | Step | Function |

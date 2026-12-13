@@ -1,8 +1,17 @@
 """Experiments E1a–E9. Each one is a function registered in EXPERIMENTS and run by
 `python run.py --exp <name>`; it writes results/<name>/stats.json and its figures.
 
-Before running an experiment, write its prediction in results/<name>/prediction.md
-(the date in the file history shows it came first).
+Before running an experiment, write its prediction in the report (report/report.typ,
+the `prediction` box of that experiment) and commit it: the commit date shows it came first.
+
+What the report reads (report/build.py -> report/generated/data.json):
+  results/<name>/stats.json  "table": {"columns": [...], "rows": [[...], ...]}  -> the main table
+                             E1b also "ablation" in the same form
+  results/<name>/<figure>    E1a fig_scale.png, E1b fig_ablation.png, E2 fig_ratio.png,
+                             E3 fig_reproj.png, E4 fig_heatmap.png, E5 fig_holes.png,
+                             E6 fig_bands.png, E7 fig_interval.png, E8 fig_reference.png,
+                             E9 fig_parallax.png
+Other keys of stats.json are kept as the raw statistics of the experiment.
 """
 from .config import RESULTS
 

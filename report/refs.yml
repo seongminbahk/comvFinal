@@ -1,0 +1,72 @@
+lowe2004:
+  type: article
+  title: Distinctive Image Features from Scale-Invariant Keypoints
+  author: Lowe, David G.
+  date: 2004
+  parent:
+    type: periodical
+    title: International Journal of Computer Vision
+    volume: 60
+    issue: 2
+  page-range: 91-110
+
+hartley1997:
+  type: article
+  title: In Defense of the Eight-Point Algorithm
+  author: Hartley, Richard I.
+  date: 1997
+  parent:
+    type: periodical
+    title: IEEE Transactions on Pattern Analysis and Machine Intelligence
+    volume: 19
+    issue: 6
+  page-range: 580-593
+
+hartley2004:
+  type: book
+  title: Multiple View Geometry in Computer Vision
+  author: [Hartley, Richard, Zisserman, Andrew]
+  edition: 2
+  publisher: Cambridge University Press
+  date: 2004
+
+fischler1981:
+  type: article
+  title: "Random Sample Consensus: A Paradigm for Model Fitting with Applications to Image Analysis and Automated Cartography"
+  author: [Fischler, Martin A., Bolles, Robert C.]
+  date: 1981
+  parent:
+    type: periodical
+    title: Communications of the ACM
+    volume: 24
+    issue: 6
+  page-range: 381-395
+
+harris1988:
+  type: article
+  title: A Combined Corner and Edge Detector
+  author: [Harris, Chris, Stephens, Mike]
+  date: 1988
+  parent:
+    type: proceedings
+    title: Proceedings of the Alvey Vision Conference
+
+brown2007:
+  type: article
+  title: Automatic Panoramic Image Stitching using Invariant Features
+  author: [Brown, Matthew, Lowe, David G.]
+  date: 2007
+  parent:
+    type: periodical
+    title: International Journal of Computer Vision
+    volume: 74
+    issue: 1
+  page-range: 59-73
+
+szeliski2022:
+  type: book
+  title: "Computer Vision: Algorithms and Applications"
+  author: Szeliski, Richard
+  edition: 2
+  publisher: Springer
+  date: 2022

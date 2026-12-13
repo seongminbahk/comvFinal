@@ -1,10 +1,9 @@
-# Record of generative AI use (summarised in the report)
+# 생성형 AI 사용 기록 (보고서 6장 표에 자동으로 들어감)
 
-For each use: date, tool, what was asked, what was kept / changed and why, errors found in the output.
+열 순서를 바꾸지 말 것. 셀 안에 `|`는 쓰지 않는다.
 
-| Date | Tool | Asked | Kept / changed, and why | Error found in the AI output |
+| 날짜 | 도구 | 질문 | 유지/수정과 이유 | 발견한 오류 |
 |---|---|---|---|---|
-| 2026-12-13 | Claude Code (Opus 5.5) | Plan for the project from the assignment PDF | Kept the schedule and experiment table; changed: … | … |
-| 2026-12-13 | Claude Code (Opus 5.5) | Review extract_frames.py / test_pairs.py; set up venv and repository skeleton (stubs, CLI, check-point picker, tests) | Kept: … Changed: … | … |
-
-At least one error found in the AI's output must be documented (required by Section 4).
+| 2026-12-13 | Claude Code (Opus 5.5) | 과제 문서를 바탕으로 한 수행 계획 | 일정과 실험 표를 유지. 수정: … | … |
+| 2026-12-13 | Claude Code (Opus 5.5) | 제공 스크립트 검토, 가상환경과 레포 골격(스텁, CLI, 체크포인트 도구, 테스트) 구성 | 유지: … 수정: … | … |
+| 2026-12-13 | Claude Code (Opus 5.5) | Typst 설치와 한국어 보고서 템플릿(`stats.json` → 표 자동 생성) | 유지: … 수정: … | … |

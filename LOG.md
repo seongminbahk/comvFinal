@@ -1,10 +1,10 @@
-# Work log (dated record of what failed and what was changed)
+# 작업 로그 (보고서 5장에 자동으로 들어감)
 
-Format: date — symptom → cause → change → effect (link the stats file when there is one).
+형식: `## 날짜` 아래에 `- ` 항목. 증상 → 원인 → 변경 → 효과 순으로, 관련 통계 파일이 있으면 경로를 적는다.
 
 ## 2026-12-13
-- Read the assignment; checked tools/extract_frames.py and tools/test_pairs.py.
-- Found: the default selection (overlap 0.6) keeps only ~3–4 frames over a 60–80° sweep with a ~70° lens → use `--every 15` as the main input.
-- Found: extract_frames.py deletes old frames in its output folder on every run → one `-o` folder per interval for E7.
-- Set up `.venv` (numpy, opencv-python, matplotlib, pytest); `python tools/test_pairs.py` self-check passes (90–96% correct on every line).
-- Created the repository skeleton (one module per step, `run.py --exp`, check-point picker, contract tests).
+- 과제 문서와 제공 스크립트(`extract_frames.py`, `test_pairs.py`)를 검토했다.
+- 기본 선택(겹침 0.6)으로는 화각 약 70°에서 60~80° 회전 시 3~4장밖에 남지 않아, 메인 입력을 `--every 15`로 정했다.
+- `extract_frames.py`는 실행할 때마다 출력 폴더의 기존 프레임을 지우므로, E7은 간격별로 `-o` 폴더를 따로 쓰기로 했다.
+- `.venv`(numpy, opencv-python, matplotlib, pytest)를 구성했다. `test_pairs.py` 자체 검사는 모든 항목에서 90~96% 정답으로 통과했다.
+- 레포 골격(단계별 모듈, `run.py --exp`, 체크포인트 입력 도구, 동작 조건 테스트)과 Typst 보고서 템플릿을 만들었다.

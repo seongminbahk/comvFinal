@@ -12,4 +12,6 @@ data/**/video/
 *_h264.mp4
 
 # assignment handout
-*.pdf
+Computer Vision - Term Project.pdf
+# report: data.json is rebuilt by report/build.py
+report/generated/
