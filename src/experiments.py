@@ -734,10 +734,153 @@ def e5_warping():
         print(r)
 
 
+E6_BANDS = (0, 10, 50, 200, None)
+E6_STRIP = 3                 # px on each side of the overlap centre line
+E6_CROP = (240, 240)         # (h, w) of the figure crops
+
+
+def seam_centre(mask1, mask2):
+    """Canvas mask of the overlap centre line (per row, as alpha_map places the band)."""
+    from .blend import _side_axis
+    ov = mask1 & mask2
+    axis, _ = _side_axis(mask1, mask2)
+    o = ov if axis == 1 else ov.T
+    line = np.zeros_like(o)
+    for r in np.nonzero(o.any(1))[0]:
+        xs = np.nonzero(o[r])[0]
+        line[r, int(round(0.5 * (xs[0] + xs[-1])))] = True
+    return (line if axis == 1 else line.T), axis
+
+
+def blend_metrics(pano, mask, warped, valid, band):
+    """Seam visibility, ghosting and mean brightness difference for one blend step."""
+    from .blend import alpha_map, blend_pair
+    out, union = blend_pair(pano, mask, warped, valid, band)
+    ov = mask & valid
+    g1, g2, gb = pano.mean(2), warped.mean(2), out.mean(2)
+    line, axis = seam_centre(mask, valid)
+    strip = line.copy()
+    for k in range(1, E6_STRIP + 1):
+        strip |= np.roll(line, k, axis=axis) | np.roll(line, -k, axis=axis)
+    strip &= ov
+    grad = np.abs(np.diff(gb, axis=axis, append=0.0 if axis == 1 else 0.0))
+    inner = ov & np.roll(ov, -1, axis=axis)
+    a = alpha_map(mask, valid, band)
+    m = {"seam_visibility": float(grad[strip & inner].mean() / grad[inner].mean()),
+         "ghosting": float((4 * a * (1 - a) * np.abs(g1 - g2))[ov].mean()),
+         "mean_diff": float((g1 - g2)[ov].mean()), "abs_diff": float(np.abs(g1 - g2)[ov].mean()),
+         "overlap_width": float(ov.sum() / max(ov.any(axis).sum(), 1))}
+    return out, union, m, np.abs(g1 - g2) * strip
+
+
+def panorama_with_band(colors, grays, band, geom=None, on_step=None):
+    """Same order as build_panorama, with a chosen band; on_step(i, pano, mask, warped, valid)."""
+    from .blend import blend_pair
+    from .warp import warp_inverse
+    H_c, shape, ref = geom or panorama_geometry(grays)
+    order = [ref] + [i for k in range(1, len(grays)) for i in (ref - k, ref + k) if 0 <= i < len(grays)]
+    pano = mask = None
+    for i in order:
+        warped, valid = warp_inverse(colors[i], H_c[i], shape, "bilinear")
+        if pano is None:
+            pano, mask = warped, valid
+            continue
+        if on_step is not None:
+            res = on_step(i, pano, mask, warped, valid)
+            if res is not None:
+                pano, mask = res
+                continue
+        pano, mask = blend_pair(pano, mask, warped, valid, band)
+    return pano, mask
+
+
 @experiment("E6")
 def e6_blending():
-    """band 0 / 10 / 50 / 200 px / whole overlap: seam visibility and ghosting."""
-    raise NotImplementedError
+    """band 0 / 10 / 50 / 200 px / whole overlap: seam visibility and ghosting.
+
+    Set 1 (aligned to ~1 px) and Set 2 (chair within 1 m: parallax). Metrics per blend step,
+    averaged over steps: seam visibility = mean |gradient| across the seam in a +-E6_STRIP px strip
+    around the overlap centre line / mean |gradient| in the overlap (1 = invisible); ghosting = mean
+    of 4 alpha (1 - alpha) |I1 - I2| over the overlap (0 for a hard seam)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    stats = {"strip_px": E6_STRIP, "sets": {}}
+    crops = {}
+    for set_id in (1, 2):
+        colors, grays = load_frames(config.frames_dir(set_id))
+        geom = panorama_geometry(grays)
+        per_band = {}
+        # crop centre: the seam point with the largest local |I1 - I2| (decided once, on band 0)
+        diffs = {}
+
+        def pick(i, pano, mask, warped, valid):
+            _, _, m, d = blend_metrics(pano, mask, warped, valid, 0)
+            diffs[i] = (m, d)
+        panorama_with_band(colors, grays, 0, geom, pick)
+        best = None
+        for i, (m, d) in diffs.items():
+            from numpy.lib.stride_tricks import sliding_window_view
+            S = sliding_window_view(d, (61, 61))[::10, ::10].sum((-1, -2))
+            yy, xx = np.unravel_index(np.argmax(S), S.shape)
+            if best is None or S[yy, xx] > best[0]:
+                best = (S[yy, xx], i, yy * 10 + 30, xx * 10 + 30)
+        _, step_frame, cy, cx = best
+        h, w = geom[1]
+        y0 = int(np.clip(cy - E6_CROP[0] // 2, 0, h - E6_CROP[0]))
+        x0 = int(np.clip(cx - E6_CROP[1] // 2, 0, w - E6_CROP[1]))
+        for band in E6_BANDS:
+            steps = []
+
+            def record(i, pano, mask, warped, valid, steps=steps, band=band):
+                out, union, m, _ = blend_metrics(pano, mask, warped, valid, band)
+                m["frame"] = i
+                steps.append(m)
+                return out, union
+            pano, _ = panorama_with_band(colors, grays, band, geom, record)
+            key = "all" if band is None else str(band)
+            per_band[key] = {"steps": steps,
+                             "seam_visibility": float(np.mean([m["seam_visibility"] for m in steps])),
+                             "ghosting": float(np.mean([m["ghosting"] for m in steps])),
+                             "overlap_width": float(np.mean([m["overlap_width"] for m in steps]))}
+            crops[(set_id, key)] = pano[y0:y0 + E6_CROP[0], x0:x0 + E6_CROP[1]]
+        stats["sets"][str(set_id)] = {"bands": per_band, "crop_xywh": [x0, y0, E6_CROP[1], E6_CROP[0]],
+                                      "crop_step_frame": step_frame,
+                                      "mean_abs_diff": float(np.mean([m["abs_diff"] for m in per_band["0"]["steps"]])),
+                                      "mean_brightness_diff": float(np.mean([abs(m["mean_diff"]) for m in per_band["0"]["steps"]]))}
+
+    cols = ["띠 폭"] + [f"Set {k} {n}" for k in (1, 2) for n in ("이음새 가시성", "고스팅")]
+    rows = []
+    for band in E6_BANDS:
+        key = "all" if band is None else str(band)
+        label = f"전체 (약 {stats['sets']['1']['bands']['all']['overlap_width']:.0f} px)" if band is None else f"{band} px"
+        row = [label]
+        for k in ("1", "2"):
+            b = stats["sets"][k]["bands"][key]
+            row += [b["seam_visibility"], b["ghosting"] * 1000]
+        rows.append(row)
+    stats["table"] = {"columns": cols, "rows": rows}
+
+    fig, axes = plt.subplots(2, len(E6_BANDS), figsize=(12, 5.0))
+    for r, set_id in enumerate((1, 2)):
+        for c, band in enumerate(E6_BANDS):
+            key = "all" if band is None else str(band)
+            ax = axes[r, c]
+            ax.imshow(np.clip(crops[(set_id, key)][:, :, ::-1], 0, 1))
+            ax.set_axis_off()
+            if r == 0:
+                ax.set_title("whole overlap" if band is None else f"band {band} px", fontsize=9)
+        axes[r, 0].text(-0.05, 0.5, f"Set {set_id}", transform=axes[r, 0].transAxes, rotation=90,
+                        ha="right", va="center", fontsize=9)
+    fig.tight_layout()
+    d = out_dir("E6")
+    fig.savefig(d / "fig_bands.png", dpi=170)
+    save_stats(d / "stats.json", stats)
+    for row in rows:
+        print([row[0]] + [round(v, 3) for v in row[1:]])
+    print({k: (round(v["mean_abs_diff"], 4), round(v["mean_brightness_diff"], 4), v["crop_xywh"], v["crop_step_frame"])
+           for k, v in stats["sets"].items()})
 
 
 @experiment("E7")
