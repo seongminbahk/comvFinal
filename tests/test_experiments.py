@@ -29,3 +29,14 @@ def test_in_front_detects_corners_past_90_degrees():
     shape = (720, 1280)                          # half field of view ~ 32.6 degrees
     assert in_front(K @ rot_y(40) @ np.linalg.inv(K), shape)
     assert not in_front(K @ rot_y(65) @ np.linalg.inv(K), shape)
+
+
+def test_best_shift_and_coverage(rng):
+    from src.experiments import best_shift, coverage
+    from src.detect import gaussian_blur
+    a = gaussian_blur(rng.uniform(size=(80, 120)), 3.0)     # smooth, like a real image region
+    b = np.roll(a, (7, -11), axis=(0, 1))          # b[y + 7, x - 11] = a[y, x]
+    valid = np.zeros_like(a, bool); valid[20:60, 30:90] = True
+    dx, dy, at_border = best_shift(a, b, valid, rng=16, coarse=4)
+    assert (dx, dy, at_border) == (-11, 7, False)
+    assert coverage(np.array([[1.0, 1.0], [2.0, 2.0]]), (40, 80)) == 1 / 32

@@ -1087,7 +1087,143 @@ def e8_reference():
     print({k: [None if x is None else round(x, 2) for x in v["stretch"]] for k, v in stats["refs"].items()})
 
 
+E9_NEAR = (3.0, 30.0)         # px: residual band of "nearly consistent" matches (parallax candidates)
+E9_GRID = (8, 4)              # cells (x, y) for the spatial coverage of inliers
+E9_SHIFT = 300                # px: search range for the misalignment of the two warped frames
+
+
+def coverage(xy, shape, grid=E9_GRID):
+    """Fraction of grid cells of the frame that hold at least one point."""
+    h, w = shape[:2]
+    cx = np.clip((xy[:, 0] / w * grid[0]).astype(int), 0, grid[0] - 1)
+    cy = np.clip((xy[:, 1] / h * grid[1]).astype(int), 0, grid[1] - 1)
+    return len(set(zip(cx.tolist(), cy.tolist()))) / (grid[0] * grid[1])
+
+
+def residual_classes(src, dst, seed):
+    """RANSAC H, then each match is an inlier (< tau), nearly consistent (E9_NEAR) or gross."""
+    from .chain import map_points
+    from .homography import ransac
+    r = ransac(src, dst, n_iter=config.RANSAC["n_iter"], tau=config.RANSAC["tau"], seed=seed)
+    res = np.linalg.norm(map_points(r.H, src) - dst, axis=1)
+    return r, res, {"inlier": r.inliers, "near": (~r.inliers) & (res < E9_NEAR[1]), "gross": res >= E9_NEAR[1]}
+
+
+def best_shift(a, b, valid, rng=E9_SHIFT, coarse=4):
+    """Integer shift (dx, dy) of b that best matches a over `valid` (mean squared difference):
+    coarse grid search over +-rng px, then +-coarse px around the best at 1 px. Also returns
+    whether the best shift lies on the border of the search range (then it is only a lower bound)."""
+    ys, xs = np.nonzero(valid)
+    h, w = a.shape
+
+    def err(dx, dy):
+        y2, x2 = ys + dy, xs + dx
+        ok = (y2 >= 0) & (y2 < h) & (x2 >= 0) & (x2 < w)
+        if ok.mean() < 0.9:
+            return np.inf
+        return float(np.mean((a[ys[ok], xs[ok]] - b[y2[ok], x2[ok]]) ** 2))
+    cands = [(err(dx, dy), dx, dy) for dy in range(-rng, rng + 1, coarse) for dx in range(-rng, rng + 1, coarse)]
+    _, bx, by = min(cands)
+    _, bx, by = min((err(dx, dy), dx, dy) for dy in range(by - coarse, by + coarse + 1)
+                    for dx in range(bx - coarse, bx + coarse + 1))
+    return bx, by, bool(max(abs(bx), abs(by)) >= rng - coarse)
+
+
 @experiment("E9")
 def e9_parallax():
-    """the same pipeline on Set 2: where and how it breaks."""
-    raise NotImplementedError
+    """the same pipeline on Set 2: where and how it breaks.
+
+    Per pair: residuals of all ratio-test matches to the RANSAC homography, split into inliers
+    (< tau), nearly consistent (tau..30 px: a different depth, i.e. parallax candidates) and gross
+    mismatches; spatial coverage of the inliers (share of 8 x 4 frame cells). The same on Set 1 for
+    contrast. Misalignment where the panorama breaks: both frames are warped to the canvas and the
+    shift that best aligns them is searched in the E6 crop around the chair and, as a control, in
+    a window around the inliers (background)."""
+    import json
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+    from .chain import map_points
+    from .io_utils import load_color
+    from .warp import warp_inverse
+
+    stats = {"near_band_px": list(E9_NEAR), "sets": {}}
+    keep = {}
+    for set_id in (2, 1):
+        colors, grays = load_frames(config.frames_dir(set_id))
+        F = final_features(grays)
+        pairs = []
+        for i in range(len(grays) - 1):
+            (xa, da), (xb, db) = F[i], F[i + 1]
+            m = match_ratio(da, db, config.RATIO)
+            src, dst = xa[m[:, 0]], xb[m[:, 1]]
+            r, res, cls = residual_classes(src, dst, config.SEED + i)
+            near = res[cls["near"]]
+            pairs.append({"pair": f"{i}-{i + 1}", "matches": len(src),
+                          **{f"{k}_ratio": float(v.mean()) for k, v in cls.items()},
+                          "inlier_coverage": coverage(src[cls["inlier"]], grays[i].shape),
+                          "near_median_px": float(np.median(near)) if len(near) else None})
+            if set_id == 2:
+                keep[i] = (colors[i], colors[i + 1], src, dst, cls)
+        stats["sets"][str(set_id)] = pairs
+
+    # misalignment of the two warped frames around the chair (E6 crop) and around the inliers
+    colors, grays = load_frames(config.frames_dir(2))
+    H_c, shape, ref = panorama_geometry(grays)
+    e6 = json.loads((RESULTS / "E6" / "stats.json").read_text())["sets"]["2"]
+    x0, y0, cw, ch = e6["crop_xywh"]
+    f = e6["crop_step_frame"]
+    g = {k: warp_inverse(grays[k], H_c[k], shape, "bilinear") for k in (f, ref)}
+    both = g[f][1] & g[ref][1]
+    win = np.zeros(shape, bool)
+    win[y0:y0 + ch, x0:x0 + cw] = True
+    sh_chair = best_shift(g[ref][0], g[f][0], win & both)
+    pa = keep[min(f, ref)]
+    pts = map_points(H_c[min(f, ref)], pa[2][pa[4]["inlier"]])
+    cy, cx = (int(v) for v in np.median(pts, 0)[::-1])
+    win2 = np.zeros(shape, bool)
+    win2[max(cy - ch // 2, 0):cy + ch // 2, max(cx - cw // 2, 0):cx + cw // 2] = True
+    sh_bg = best_shift(g[ref][0], g[f][0], win2 & both)
+    stats["misalignment_px"] = {"frames": [f, ref], "chair_window": [x0, y0, cw, ch],
+                                "chair_shift": list(sh_chair[:2]), "chair_px": float(np.hypot(*sh_chair[:2])),
+                                "chair_at_search_border": sh_chair[2],
+                                "background_window": [cx - cw // 2, cy - ch // 2, cw, ch],
+                                "background_shift": list(sh_bg[:2]), "background_px": float(np.hypot(*sh_bg[:2]))}
+
+    def row(label, ps):
+        med = lambda k: float(np.median([p[k] for p in ps if p[k] is not None]))
+        return [label, int(med("matches")), med("inlier_ratio"), med("near_ratio"), med("gross_ratio"),
+                med("inlier_coverage"), med("near_median_px")]
+    rows = [row(f"Set 2 쌍 {p['pair']}", [p]) for p in stats["sets"]["2"]]
+    rows.append(row("Set 1 (13쌍 중앙값)", stats["sets"]["1"]))
+    stats["table"] = {"columns": ["", "매칭", "inlier (< 3 px)", "근접 (3–30 px)", "오매칭 (≥ 30 px)",
+                                  "inlier 분포 (칸 비율)", "근접 잔차 중앙값 (px)"], "rows": rows}
+
+    i = min(f, ref)
+    ca, cb, src, dst, cls = keep[i]
+    pano = load_color(RESULTS / "panorama" / "set2.jpg").astype(np.float32) / 255
+    fig = plt.figure(figsize=(12, 3.4))
+    gs = fig.add_gridspec(1, 2, width_ratios=[2 * ca.shape[1] / ca.shape[0], cw / ch])
+    ax = fig.add_subplot(gs[0])
+    w = ca.shape[1]
+    ax.imshow(np.clip(np.hstack([ca, cb])[:, :, ::-1], 0, 1))
+    for key, col, lab in (("gross", "red", "gross >= 30 px"), ("inlier", "lime", "inlier < 3 px"),
+                          ("near", "deepskyblue", "near 3-30 px")):
+        sel = cls[key]
+        seg = [[src[k], dst[k] + [w, 0]] for k in np.nonzero(sel)[0]]
+        ax.add_collection(LineCollection(seg, colors=col, linewidths=0.6, alpha=0.85, label=f"{lab} ({sel.sum()})"))
+    ax.legend(fontsize=7, loc="lower left")
+    ax.set_axis_off()
+    ax.set_title(f"Set 2 pair {i}-{i + 1}: residual to the RANSAC homography", fontsize=9)
+    ax2 = fig.add_subplot(gs[1])
+    ax2.imshow(pano[y0:y0 + ch, x0:x0 + cw, ::-1])
+    ax2.set_axis_off()
+    ax2.set_title(f"chair: frames off by {stats['misalignment_px']['chair_px']:.0f} px", fontsize=9)
+    fig.tight_layout()
+    d = out_dir("E9")
+    fig.savefig(d / "fig_parallax.png", dpi=170)
+    save_stats(d / "stats.json", stats)
+    for r in rows:
+        print(r)
+    print(stats["misalignment_px"])
