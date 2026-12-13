@@ -1,0 +1,26 @@
+{
+  "frames": "/Users/sungmin/dev/comvFinal/data/set2/frames",
+  "ref": 1,
+  "pairs": [
+    {
+      "pair": "0-1",
+      "keypoints": [
+        628,
+        741
+      ],
+      "matches": 152,
+      "inliers": 49,
+      "inlier_ratio": 0.3223684210526316
+    },
+    {
+      "pair": "1-2",
+      "keypoints": [
+        741,
+        1164
+      ],
+      "matches": 94,
+      "inliers": 33,
+      "inlier_ratio": 0.35106382978723405
+    }
+  ]
+}
