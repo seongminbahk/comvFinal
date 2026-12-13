@@ -211,7 +211,10 @@
 ]
 
 == E9 시차 (Set 2)
-#prediction(date: none)[#todo[실행 전에 작성.]]
+#prediction(date: "2026-12-13")[
+  + inliner는 주로 배경이 아니라 특정 모서리에 많다
+  + 약 10px정도, 블렌딩으로 숨기기 어렵다
+]
 #exp-table("E9", [Set 2 쌍별 매칭 수, inlier 비율, 체크포인트 오차.])
 #exp-figure("E9", "fig_parallax.png", [Set 2 결과와 어긋난 부분 확대.])
 #todo[어디서, 어떻게 깨지는지 기술.]
