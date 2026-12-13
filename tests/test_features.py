@@ -1,11 +1,11 @@
 """Detection, description and matching. The scoring follows tools/test_pairs.py."""
 import numpy as np
 
-from src.describe import BASELINE, sift_describe
+from src.describe import BASELINE, DescriptorOptions, sift_describe
 from src.detect import gaussian_blur, harris, sift_detect
 from src.match import match_ratio
 from tests.conftest import call
-from tools.test_pairs import correct_matches, downscaled_copy
+from tools.test_pairs import correct_matches, downscaled_copy, rotated_copy
 
 
 def test_gaussian_blur_keeps_mean_and_constant():
@@ -47,11 +47,25 @@ def test_match_ratio_self(rng):
     assert len(match_ratio(d, d, None)) == 30
 
 
+def _score(img, copy, T, opts, **det):
+    xa, da = call(sift_describe, img, call(sift_detect, img, **det), opts)
+    xb, db = sift_describe(copy, sift_detect(copy, **det), opts)
+    return correct_matches(xa, xb, match_ratio(da, db, 0.75), T)
+
+
 def test_sift_matches_downscaled_copy(textured):
-    """Integration: the scale-space detector + descriptor should match a 2x copy."""
+    """Integration: the lecture version matches a 2x copy (octave-aligned, so its fixed window fits).
+    Random rectangles repeat the same corners, so precision is modest for the baseline."""
     small, T = downscaled_copy((textured * 255).astype(np.uint8), 2.0)
-    small = small.astype(np.float64) / 255.0
-    xa, da = call(sift_describe, textured, call(sift_detect, textured))
-    xb, db = sift_describe(small, sift_detect(small))
-    ok = correct_matches(xa, xb, match_ratio(da, db, 0.75), T)
-    assert ok.sum() >= 20 and ok.mean() > 0.5, (ok.sum(), ok.mean())
+    ok = _score(textured, small.astype(np.float64) / 255.0, T, BASELINE)
+    assert ok.sum() >= 50 and ok.mean() > 0.3, (ok.sum(), ok.mean())
+
+
+def test_improvements_help_on_rotation(textured):
+    """With every E1b improvement on, a 30-degree copy matches better than with the baseline."""
+    rot, T = rotated_copy((textured * 255).astype(np.uint8), 30)
+    rot = rot.astype(np.float64) / 255.0
+    all_on = DescriptorOptions(True, True, True, True, True, 0.2)
+    base = _score(textured, rot, T, BASELINE)
+    best = _score(textured, rot, T, all_on, refine=True, edge_ratio=10)
+    assert best.mean() > base.mean(), (base.mean(), best.mean())

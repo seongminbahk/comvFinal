@@ -29,8 +29,8 @@ def checkpoints_path(set_id: int = 1) -> Path:
 
 # Default parameters (the values the final panorama uses)
 SEED = 0
-HARRIS = dict(sigma=1.5, k=0.04, rel_threshold=0.01, nms_radius=5, max_points=2000)
-SIFT = dict(n_octaves=4, n_scales=3, sigma0=1.6, contrast_threshold=0.03)
+HARRIS = dict(sigma=1.5, k=0.04, rel_threshold=0.001, nms_radius=5, max_points=2000)
+SIFT = dict(n_octaves=4, n_scales=3, sigma0=1.6, contrast_threshold=0.01)
 RATIO = 0.75
 RANSAC = dict(n_iter=500, tau=3.0)
 BLEND_BAND = 50
