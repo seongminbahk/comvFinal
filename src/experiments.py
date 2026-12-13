@@ -18,7 +18,7 @@ import numpy as np
 from . import config
 from .config import RESULTS
 from .describe import BASELINE, sift_describe
-from .detect import harris, sift_detect
+from .detect import build_dog_pyramid, edge_mask, harris, sift_detect
 from .homography import apply_homography, dlt
 from .io_utils import load_checkpoints, load_frames, save_stats
 from .match import match_ratio
@@ -75,6 +75,42 @@ def score(fa, fb, H, ratio=config.RATIO, tol=GT_TOL):
     return len(xa), len(xb), len(m), int(ok.sum()), float(ok.mean()) if len(ok) else 0.0
 
 
+def edge_flags(kps, edge_ratio=10.0):
+    """True for key-points that fail Lowe's edge test (tr^2/det of the 2x2 DoG Hessian), evaluated
+    at their integer position: the points that `edge_ratio` would remove (diagnostic for E1a)."""
+    dog = build_dog_pyramid(kps.pyramid)
+    flags = np.zeros(len(kps), bool)
+    for o, D in enumerate(dog):
+        s = np.nonzero(kps.octave == o)[0]
+        l = np.round(kps.layer[s]).astype(int)
+        r = np.round(kps.xy[s, 1] / 2 ** o).astype(int)
+        c = np.round(kps.xy[s, 0] / 2 ** o).astype(int)
+        flags[s] = ~edge_mask(D, l, r, c, edge_ratio)
+    return flags
+
+
+def sift_edge_diagnostic(grays, gt):
+    """Precision of SIFT matches whose key-point in the first frame is edge-like vs not."""
+    feats = []
+    for g in grays:
+        k = sift_detect(g, **config.SIFT)
+        flag = dict(zip(map(tuple, k.xy), edge_flags(k)))
+        xy, d = sift_describe(g, k, BASELINE)
+        feats.append((xy, d, np.array([flag[tuple(p)] for p in xy])))
+    out = {}
+    for is_edge, name in ((True, "edge_like"), (False, "not_edge")):
+        c = n = 0
+        for i in range(len(grays) - 1):
+            (xa, da, ea), (xb, db, _) = feats[i], feats[i + 1]
+            m = match_ratio(da, db, config.RATIO)
+            ok = correct_by_homography(xa, xb, m, gt[f"{i}-{i + 1}"])
+            sel = ea[m[:, 0]] == is_edge
+            c += int(ok[sel].sum()); n += int(sel.sum())
+        out[name] = {"matches": n, "correct": c, "precision": c / n if n else 0.0}
+    out["share_edge_like_keypoints"] = float(np.mean(np.concatenate([f[2] for f in feats])))
+    return out
+
+
 @experiment("E1a")
 def e1a_detector():
     """Harris (fixed scale) vs SIFT detector, both with the lecture SIFT descriptor (BASELINE):
@@ -127,6 +163,9 @@ def e1a_detector():
             row += [r["correct"], r["precision"]]
         table_rows.append(row)
     stats["table"] = {"columns": cols, "rows": table_rows}
+    stats["sift_edge_diagnostic"] = sift_edge_diagnostic(grays, gt)
+    stats["sift_keypoints_per_octave_test_frame"] = np.bincount(
+        sift_detect(grays[TEST_FRAME], **config.SIFT).octave).tolist()
 
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.2))
     xs = [1.0] + list(FACTORS)

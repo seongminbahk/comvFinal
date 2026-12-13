@@ -1,0 +1,410 @@
+{
+  "descriptor": "BASELINE",
+  "ratio": 0.75,
+  "gt_tol_px": 3.0,
+  "test_frame": 7,
+  "harris": {
+    "sigma": 1.5,
+    "k": 0.04,
+    "rel_threshold": 0.001,
+    "nms_radius": 5,
+    "max_points": 2000
+  },
+  "sift": {
+    "n_octaves": 4,
+    "n_scales": 3,
+    "sigma0": 1.6,
+    "contrast_threshold": 0.01
+  },
+  "adjacent": {
+    "harris": [
+      {
+        "pair": "0-1",
+        "kp": [
+          130,
+          125
+        ],
+        "matches": 99,
+        "correct": 90,
+        "precision": 0.9090909090909091
+      },
+      {
+        "pair": "1-2",
+        "kp": [
+          125,
+          127
+        ],
+        "matches": 96,
+        "correct": 47,
+        "precision": 0.4895833333333333
+      },
+      {
+        "pair": "2-3",
+        "kp": [
+          127,
+          141
+        ],
+        "matches": 86,
+        "correct": 72,
+        "precision": 0.8372093023255814
+      },
+      {
+        "pair": "3-4",
+        "kp": [
+          141,
+          146
+        ],
+        "matches": 67,
+        "correct": 51,
+        "precision": 0.7611940298507462
+      },
+      {
+        "pair": "4-5",
+        "kp": [
+          146,
+          180
+        ],
+        "matches": 71,
+        "correct": 47,
+        "precision": 0.6619718309859155
+      },
+      {
+        "pair": "5-6",
+        "kp": [
+          180,
+          156
+        ],
+        "matches": 79,
+        "correct": 50,
+        "precision": 0.6329113924050633
+      },
+      {
+        "pair": "6-7",
+        "kp": [
+          156,
+          226
+        ],
+        "matches": 58,
+        "correct": 17,
+        "precision": 0.29310344827586204
+      },
+      {
+        "pair": "7-8",
+        "kp": [
+          226,
+          296
+        ],
+        "matches": 85,
+        "correct": 42,
+        "precision": 0.49411764705882355
+      },
+      {
+        "pair": "8-9",
+        "kp": [
+          296,
+          291
+        ],
+        "matches": 120,
+        "correct": 56,
+        "precision": 0.4666666666666667
+      },
+      {
+        "pair": "9-10",
+        "kp": [
+          291,
+          340
+        ],
+        "matches": 163,
+        "correct": 154,
+        "precision": 0.9447852760736196
+      },
+      {
+        "pair": "10-11",
+        "kp": [
+          340,
+          382
+        ],
+        "matches": 241,
+        "correct": 165,
+        "precision": 0.6846473029045643
+      },
+      {
+        "pair": "11-12",
+        "kp": [
+          382,
+          388
+        ],
+        "matches": 281,
+        "correct": 218,
+        "precision": 0.7758007117437722
+      },
+      {
+        "pair": "12-13",
+        "kp": [
+          388,
+          417
+        ],
+        "matches": 299,
+        "correct": 256,
+        "precision": 0.8561872909698997
+      }
+    ],
+    "sift": [
+      {
+        "pair": "0-1",
+        "kp": [
+          517,
+          524
+        ],
+        "matches": 276,
+        "correct": 190,
+        "precision": 0.6884057971014492
+      },
+      {
+        "pair": "1-2",
+        "kp": [
+          524,
+          562
+        ],
+        "matches": 254,
+        "correct": 120,
+        "precision": 0.47244094488188976
+      },
+      {
+        "pair": "2-3",
+        "kp": [
+          562,
+          585
+        ],
+        "matches": 178,
+        "correct": 107,
+        "precision": 0.601123595505618
+      },
+      {
+        "pair": "3-4",
+        "kp": [
+          585,
+          585
+        ],
+        "matches": 186,
+        "correct": 109,
+        "precision": 0.5860215053763441
+      },
+      {
+        "pair": "4-5",
+        "kp": [
+          585,
+          650
+        ],
+        "matches": 151,
+        "correct": 51,
+        "precision": 0.33774834437086093
+      },
+      {
+        "pair": "5-6",
+        "kp": [
+          650,
+          654
+        ],
+        "matches": 167,
+        "correct": 59,
+        "precision": 0.3532934131736527
+      },
+      {
+        "pair": "6-7",
+        "kp": [
+          654,
+          965
+        ],
+        "matches": 141,
+        "correct": 38,
+        "precision": 0.2695035460992908
+      },
+      {
+        "pair": "7-8",
+        "kp": [
+          965,
+          1075
+        ],
+        "matches": 185,
+        "correct": 65,
+        "precision": 0.35135135135135137
+      },
+      {
+        "pair": "8-9",
+        "kp": [
+          1075,
+          1234
+        ],
+        "matches": 229,
+        "correct": 75,
+        "precision": 0.32751091703056767
+      },
+      {
+        "pair": "9-10",
+        "kp": [
+          1234,
+          1297
+        ],
+        "matches": 382,
+        "correct": 256,
+        "precision": 0.6701570680628273
+      },
+      {
+        "pair": "10-11",
+        "kp": [
+          1297,
+          1362
+        ],
+        "matches": 559,
+        "correct": 281,
+        "precision": 0.5026833631484794
+      },
+      {
+        "pair": "11-12",
+        "kp": [
+          1362,
+          1320
+        ],
+        "matches": 755,
+        "correct": 498,
+        "precision": 0.6596026490066225
+      },
+      {
+        "pair": "12-13",
+        "kp": [
+          1320,
+          1365
+        ],
+        "matches": 715,
+        "correct": 485,
+        "precision": 0.6783216783216783
+      }
+    ]
+  },
+  "downscaled": {
+    "harris": [
+      {
+        "factor": 1.5,
+        "kp": [
+          226,
+          164
+        ],
+        "matches": 49,
+        "correct": 30,
+        "precision": 0.6122448979591837
+      },
+      {
+        "factor": 2.0,
+        "kp": [
+          226,
+          112
+        ],
+        "matches": 27,
+        "correct": 11,
+        "precision": 0.4074074074074074
+      },
+      {
+        "factor": 3.0,
+        "kp": [
+          226,
+          81
+        ],
+        "matches": 15,
+        "correct": 1,
+        "precision": 0.06666666666666667
+      }
+    ],
+    "sift": [
+      {
+        "factor": 1.5,
+        "kp": [
+          965,
+          615
+        ],
+        "matches": 192,
+        "correct": 55,
+        "precision": 0.2864583333333333
+      },
+      {
+        "factor": 2.0,
+        "kp": [
+          965,
+          391
+        ],
+        "matches": 348,
+        "correct": 257,
+        "precision": 0.7385057471264368
+      },
+      {
+        "factor": 3.0,
+        "kp": [
+          965,
+          181
+        ],
+        "matches": 129,
+        "correct": 23,
+        "precision": 0.17829457364341086
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      "\uac80\ucd9c\uae30",
+      "\ud0a4\ud3ec\uc778\ud2b8(\uc911\uc559\uac12)",
+      "\uc778\uc811 \uc30d \uc815\ub2f5 (\ud569)",
+      "\uc815\ubc00\ub3c4",
+      "1.5\u00d7 \uc815\ub2f5",
+      "1.5\u00d7 \uc815\ubc00\ub3c4",
+      "2.0\u00d7 \uc815\ub2f5",
+      "2.0\u00d7 \uc815\ubc00\ub3c4",
+      "3.0\u00d7 \uc815\ub2f5",
+      "3.0\u00d7 \uc815\ubc00\ub3c4"
+    ],
+    "rows": [
+      [
+        "Harris",
+        180,
+        1265,
+        0.7249283667621776,
+        30,
+        0.6122448979591837,
+        11,
+        0.4074074074074074,
+        1,
+        0.06666666666666667
+      ],
+      [
+        "SIFT",
+        654,
+        2334,
+        0.5586404978458592,
+        55,
+        0.2864583333333333,
+        257,
+        0.7385057471264368,
+        23,
+        0.17829457364341086
+      ]
+    ]
+  },
+  "sift_edge_diagnostic": {
+    "edge_like": {
+      "matches": 2209,
+      "correct": 993,
+      "precision": 0.4495246717971933
+    },
+    "not_edge": {
+      "matches": 1969,
+      "correct": 1341,
+      "precision": 0.681056373793804
+    },
+    "share_edge_like_keypoints": 0.6252855454903505
+  },
+  "sift_keypoints_per_octave_test_frame": [
+    597,
+    312,
+    86,
+    38
+  ]
+}

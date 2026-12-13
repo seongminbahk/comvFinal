@@ -68,7 +68,7 @@
 #let exp-table(exp, caption, key: "table", digits: 2, align-first: left) = {
   let s = stats(exp)
   if s == none or key not in s {
-    figure(placeholder([#exp 결과 없음: `python run.py --exp #exp` 실행 후 `report/build.py`], height: 1.6cm),
+    figure(placeholder([#exp 결과 없음: #raw("python run.py --exp " + exp) 실행 후 `report/build.py`], height: 1.6cm),
            caption: caption, kind: table)
   } else {
     let t = s.at(key)

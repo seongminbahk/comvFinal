@@ -54,7 +54,17 @@
 ]
 #exp-table("E1a", [인접 프레임과 1.5×/2×/3× 축소 사본에서의 정답 매칭 수와 정밀도.])
 #exp-figure("E1a", "fig_scale.png", [축소 배율에 따른 정답 매칭 수.], width: 70%)
-#todo[해석: 예측과 결과의 차이를 강의 개념(스케일 불변성, 고정 창 크기)으로 설명.]
+#let e1a = stats("E1a")
+#let e1a-row(name) = if e1a == none { none } else { e1a.table.rows.find(r => r.at(0) == name) }
+#let ed = if e1a == none { none } else { e1a.sift_edge_diagnostic }
+#todo[아래 해석은 Claude 초안. 본인 말로 검토, 수정 후 이 상자 삭제.]
+#if e1a != none [
+*결과.* 인접 쌍에서 SIFT의 정답 수는 Harris보다 많았지만(#e1a-row("SIFT").at(2) 대 #e1a-row("Harris").at(2)), 정밀도는 더 낮았다(#fmt(e1a-row("SIFT").at(3)) 대 #fmt(e1a-row("Harris").at(3))). 예측 1은 정답 수만 맞았다. 축소 사본에서 Harris는 배율이 커질수록 단조롭게 나빠져 예측 2와 같았다. 반면 SIFT는 2×에서만 좋았고(정밀도 #fmt(e1a-row("SIFT").at(7))), 1.5×와 3×에서는 정밀도가 Harris보다도 낮아 예측 2가 빗나갔다.
+
+*정밀도 차이: 에지 위의 점.* 같은 13쌍에서 SIFT 키포인트의 #calc.round(ed.share_edge_like_keypoints * 100)%가 Lowe의 에지 검사($r = 10$)를 통과하지 못하는 에지형 점이었다(커튼 주름, 벽과 가구의 경계). 에지 위에서는 DoG 헤시안의 고유값 하나만 커서 에지 방향으로 위치가 정해지지 않고, 에지를 따라 비슷한 디스크립터가 반복된다. 실제로 에지형 점에서 시작한 매칭의 정밀도는 #fmt(ed.edge_like.precision), 나머지는 #fmt(ed.not_edge.precision)로 Harris와 비슷했다. Harris는 $R = det M - k (tr M)^2$가 두 고유값이 모두 클 때만 크기 때문에 이런 점이 애초에 남지 않는다.
+
+*스케일 변화: 검출기보다 디스크립터의 한계.* Harris는 창 크기가 고정이라, 이미지를 줄이면 같은 장면이 다른 크기의 창에 담겨 응답 위치와 디스크립터가 함께 달라진다. SIFT 검출기는 스케일 공간에서 점을 찾지만, 강의 버전 디스크립터 창은 옥타브 안에서 16 px로 고정이고 위치도 옥타브 격자에 맞춰진다. 2×는 원본의 한 옥타브와 격자와 창이 정확히 맞아 성능이 높지만, 1.5×와 3×($2^(1.58)$)는 옥타브 사이에 놓여 창 크기와 위치가 어긋난다. 이 결과는 E1b에서 창 크기를 $sigma$에 비례시키는 개선과 서브픽셀 보정을 넣을 동기가 된다.
+]
 
 == E1b SIFT 개선
 #prediction(date: none)[#todo[실행 전에 작성.]]
