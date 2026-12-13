@@ -615,10 +615,123 @@ def e4_ransac():
         print(r)
 
 
+E5_FRAMES = (0, 3, 6, 13)
+E5_METHODS = (("forward", "nearest"), ("forward", "bilinear"), ("inverse", "nearest"), ("inverse", "bilinear"))
+E5_CROP = 90                                  # canvas px, side of the zoomed crop in the figure
+
+
+def panorama_geometry(grays):
+    """H_to_canvas, canvas shape and reference index exactly as build_panorama computes them."""
+    from .chain import canvas_bounds, chain_homographies
+    from .pipeline import PipelineConfig, pairwise_homographies, resolve_ref
+    cfg = PipelineConfig()
+    results, _ = pairwise_homographies(grays, cfg)
+    ref = resolve_ref(cfg.ref, len(grays))
+    H_to_ref = chain_homographies([r.H for r in results], ref)
+    T, shape = canvas_bounds(H_to_ref, [g.shape for g in grays])
+    return [T @ H for H in H_to_ref], shape, ref
+
+
+def local_area_scale(H, shape, step=8):
+    """|det J| of the homography over a grid of frame pixels: canvas area per source pixel."""
+    h, w = shape[:2]
+    ys, xs = np.mgrid[0:h:step, 0:w:step]
+    Hn = H / np.cbrt(np.linalg.det(H))
+    d = Hn[2, 0] * xs + Hn[2, 1] * ys + Hn[2, 2]
+    return np.abs(1.0 / d ** 3)
+
+
+def psnr_vs_reference(img, warped, H, shape, fp, margin=3):
+    """PSNR of a warp against OpenCV's bicubic warpPerspective (cross-check only), inside the
+    footprint eroded by `margin` px. Staircase (nearest) and blur (bilinear) both lower it."""
+    import cv2
+    ref = cv2.warpPerspective(img.astype(np.float32), H, (shape[1], shape[0]), flags=cv2.INTER_CUBIC,
+                              borderMode=cv2.BORDER_CONSTANT)
+    inner = fp.copy()
+    for _ in range(margin):
+        inner[1:-1, 1:-1] &= inner[:-2, 1:-1] & inner[2:, 1:-1] & inner[1:-1, :-2] & inner[1:-1, 2:]
+    mse = float(np.mean((np.clip(warped[inner], 0, 1) - np.clip(ref[inner], 0, 1)) ** 2))
+    return 10 * np.log10(1.0 / mse)
+
+
 @experiment("E5")
 def e5_warping():
-    """forward vs inverse x nearest vs bilinear: number of holes."""
-    raise NotImplementedError
+    """forward vs inverse x nearest vs bilinear: number of holes.
+
+    Frames E5_FRAMES are warped into the real Set 1 canvas (reference 7). Holes = footprint pixels
+    that received no value. Local area scale |det J| tells how much each frame is enlarged. For the
+    inverse warps, PSNR against OpenCV's bicubic warp (cross-check) measures staircase and blur."""
+    import time
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from .chain import area_stretch
+    from .warp import count_holes, footprint, warp_forward, warp_inverse
+
+    colors, grays = load_frames(config.frames_dir(1))
+    H_c, shape, ref = panorama_geometry(grays)
+    stats = {"ref": ref, "canvas": list(shape), "frames": {}}
+    rows, keep = [], {}
+    for f in E5_FRAMES:
+        H = H_c[f]
+        fp = footprint(H, colors[f].shape, shape, border=0)
+        las = local_area_scale(H, colors[f].shape)
+        entry = {"area_stretch": area_stretch(H, colors[f].shape), "local_scale_min": float(las.min()),
+                 "local_scale_max": float(las.max()), "footprint_px": int(fp.sum()), "methods": {}}
+        row = [f, f"{entry['area_stretch']:.2f} ({entry['local_scale_min']:.2f}–{entry['local_scale_max']:.2f})"]
+        for direction, method in E5_METHODS:
+            t = time.perf_counter()
+            fn = warp_forward if direction == "forward" else warp_inverse
+            out, mask = fn(colors[f], H, shape, method)
+            dt = time.perf_counter() - t
+            holes = count_holes(mask, fp)
+            m = {"holes": holes, "hole_ratio": holes / entry["footprint_px"], "seconds": dt}
+            if direction == "inverse":
+                m["psnr_vs_cubic_db"] = psnr_vs_reference(colors[f], out, H, shape, fp)
+            entry["methods"][f"{direction}/{method}"] = m
+            row.append(f"{m['hole_ratio']:.1%}" + (f" / {m['psnr_vs_cubic_db']:.1f} dB" if direction == "inverse" else ""))
+            if f == E5_FRAMES[0]:
+                keep[(direction, method)] = (out, mask)
+        stats["frames"][str(f)] = entry
+        rows.append(row)
+    secs = {f"{d}/{m}": float(np.median([stats["frames"][str(f)]["methods"][f"{d}/{m}"]["seconds"] for f in E5_FRAMES]))
+            for d, m in E5_METHODS}
+    stats["seconds_median"] = secs
+    rows.append(["시간(초, 중앙값)", ""] + [f"{secs[f'{d}/{m}']:.2f}" for d, m in E5_METHODS])
+    stats["table"] = {"columns": ["프레임", "면적 비 (국소 최소–최대)", "순방향 최근접", "순방향 쌍선형",
+                                  "역방향 최근접 (구멍 / PSNR)", "역방향 쌍선형"], "rows": rows}
+
+    # crop: the most textured window among those where forward/nearest leaves > half the pixels empty
+    f = E5_FRAMES[0]
+    ref_img, ref_mask = keep[("inverse", "bilinear")]
+    gy, gx = np.gradient(ref_img.mean(2))
+    fp = footprint(H_c[f], colors[f].shape, shape, border=0)
+    energy = np.hypot(gx, gy) * fp
+    holes_fn = fp & ~keep[("forward", "nearest")][1]
+    c = E5_CROP
+    from numpy.lib.stride_tricks import sliding_window_view
+    S = sliding_window_view(energy, (c, c))[::8, ::8].sum((-1, -2))
+    full = sliding_window_view(fp, (c, c))[::8, ::8].all((-1, -2))
+    enlarged = sliding_window_view(holes_fn, (c, c))[::8, ::8].mean((-1, -2)) > 0.5
+    S[~(full & enlarged)] = -1
+    yy, xx = np.unravel_index(np.argmax(S), S.shape)
+    y0, x0 = yy * 8, xx * 8
+    stats["crop_xywh"] = [int(x0), int(y0), c, c]
+    fig, axes = plt.subplots(1, 4, figsize=(12, 3.3))
+    for ax, (d, m) in zip(axes, E5_METHODS):
+        out, mask = keep[(d, m)]
+        crop = np.clip(out[y0:y0 + c, x0:x0 + c, ::-1], 0, 1).copy()
+        hole = fp[y0:y0 + c, x0:x0 + c] & ~mask[y0:y0 + c, x0:x0 + c]
+        crop[hole] = (1, 0, 0)
+        ax.imshow(crop, interpolation="nearest")
+        ax.set_title(f"{d} / {m}: holes {hole.mean():.0%}", fontsize=9)
+        ax.set_axis_off()
+    fig.tight_layout()
+    d = out_dir("E5")
+    fig.savefig(d / "fig_holes.png", dpi=200)
+    save_stats(d / "stats.json", stats)
+    for r in rows:
+        print(r)
 
 
 @experiment("E6")

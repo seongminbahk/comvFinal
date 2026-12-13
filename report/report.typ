@@ -150,9 +150,16 @@
   + 순방향에서 가장 많이 생김 늘어나는 정도 가 클때 많이 생김
   + 최근접은 계단 모양이 생김 쌍선형은 살짝 흐려지지만 계단 현상 사라짐
 ]
-#exp-table("E5", [순방향/역방향 × 최근접/쌍선형: 구멍 화소 수.])
-#exp-figure("E5", "fig_holes.png", [확대 영역에서의 구멍 비교.])
-#todo[해석.]
+#exp-table("E5", [Set 1 실제 캔버스(기준 프레임 7)로 보낸 프레임별 구멍 비율(footprint 안에서 값을 받지 못한 화소). 면적 비 괄호는 국소 면적 배율 $|det J|$의 최소–최대. 역방향 칸의 PSNR은 OpenCV 바이큐빅 워핑(교차 검증용)과 비교한 값.], size: 7.5pt)
+#exp-figure("E5", "fig_holes.png", [프레임 0을 2배 이상 확대하는 영역(콘센트)의 같은 90×90 px 부분. 빨강: 구멍.])
+#let e5 = stats("E5")
+#let e5m(f, k) = e5.frames.at(str(f)).methods.at(k)
+#todo[아래 해석은 Claude 초안. 본인 말로 검토, 수정 후 이 상자 삭제.]
+#if e5 != none [
+*예측 1 (순방향, 늘어날수록 많음): 적중.* 역방향은 두 보간 모두 구멍이 0이었다. 캔버스 화소가 스스로 원본 위치를 물어보므로 빠지는 화소가 없다. 순방향 최근접은 면적이 가장 많이 늘어나는 프레임 0에서 #(calc.round(e5m(0, "forward/nearest").hole_ratio * 100))%, 거의 그대로인 프레임 6에서도 #(calc.round(e5m(6, "forward/nearest").hole_ratio * 100, digits: 1))%였다. 배율이 1이어도 회전과 반올림 때문에 두 원본 화소가 같은 칸에 떨어지고 옆 칸은 비기 때문이다. 순방향 쌍선형은 한 점을 주변 4칸에 나눠 써서 국소 배율 약 2배까지는 구멍을 막지만(프레임 6: 0%), 프레임 0의 왼쪽 끝처럼 배율이 #(fmt(e5.frames.at("0").local_scale_max, digits: 1))배에 이르면 4칸으로 덮을 수 없어 #(calc.round(e5m(0, "forward/bilinear").hole_ratio * 100))%가 비었다.
+
+*예측 2 (최근접은 계단, 쌍선형은 흐림): 적중.* 그림에서 역방향 최근접은 콘센트 테두리가 계단 모양이고, 쌍선형은 매끄럽지만 흐리다. 바이큐빅 기준 PSNR은 쌍선형이 모든 프레임에서 7–10 dB 높았다(프레임 0: #(fmt(e5m(0, "inverse/nearest").psnr_vs_cubic_db, digits: 1)) → #(fmt(e5m(0, "inverse/bilinear").psnr_vs_cubic_db, digits: 1)) dB). 시간은 프레임당 #(fmt(e5.seconds_median.at("inverse/nearest"))) 대 #(fmt(e5.seconds_median.at("inverse/bilinear")))초로, 4배의 읽기 비용이 파노라마 전체에서는 몇 초 차이다. 파이프라인은 역방향 쌍선형을 쓴다.
+]
 
 == E6 블렌딩
 #prediction(date: none)[#todo[실행 전에 작성.]]

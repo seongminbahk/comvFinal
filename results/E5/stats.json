@@ -1,0 +1,193 @@
+{
+  "ref": 7,
+  "canvas": [
+    1798,
+    4455
+  ],
+  "frames": {
+    "0": {
+      "area_stretch": 3.389371198092023,
+      "local_scale_min": 0.6143429097280667,
+      "local_scale_max": 15.670032656977579,
+      "footprint_px": 3116867,
+      "methods": {
+        "forward/nearest": {
+          "holes": 2240189,
+          "hole_ratio": 0.7187310206049857,
+          "seconds": 0.07977029075846076
+        },
+        "forward/bilinear": {
+          "holes": 1069544,
+          "hole_ratio": 0.3431471410233417,
+          "seconds": 0.35827841609716415
+        },
+        "inverse/nearest": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.27389995800331235,
+          "psnr_vs_cubic_db": 46.395045136707495
+        },
+        "inverse/bilinear": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.6988999997265637,
+          "psnr_vs_cubic_db": 53.88307892147132
+        }
+      }
+    },
+    "3": {
+      "area_stretch": 2.1671878115817598,
+      "local_scale_min": 0.6021768541375317,
+      "local_scale_max": 7.0125097424946095,
+      "footprint_px": 1992940,
+      "methods": {
+        "forward/nearest": {
+          "holes": 1128107,
+          "hole_ratio": 0.5660516623681596,
+          "seconds": 0.09243545774370432
+        },
+        "forward/bilinear": {
+          "holes": 264353,
+          "hole_ratio": 0.1326447359177898,
+          "seconds": 0.32599058421328664
+        },
+        "inverse/nearest": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.164600667078048,
+          "psnr_vs_cubic_db": 45.69658233321207
+        },
+        "inverse/bilinear": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.39191958401352167,
+          "psnr_vs_cubic_db": 54.82267178300334
+        }
+      }
+    },
+    "6": {
+      "area_stretch": 1.0402067181908505,
+      "local_scale_min": 0.7981766658822512,
+      "local_scale_max": 1.3523322266999998,
+      "footprint_px": 956576,
+      "methods": {
+        "forward/nearest": {
+          "holes": 79087,
+          "hole_ratio": 0.08267717358578931,
+          "seconds": 0.07390591688454151
+        },
+        "forward/bilinear": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.31615912495180964
+        },
+        "inverse/nearest": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.06998537480831146,
+          "psnr_vs_cubic_db": 43.16383768498046
+        },
+        "inverse/bilinear": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.16099670808762312,
+          "psnr_vs_cubic_db": 52.883501339842994
+        }
+      }
+    },
+    "13": {
+      "area_stretch": 1.547198669762522,
+      "local_scale_min": 0.5973649460330123,
+      "local_scale_max": 3.7757788945896604,
+      "footprint_px": 1422794,
+      "methods": {
+        "forward/nearest": {
+          "holes": 567734,
+          "hole_ratio": 0.39902754720641215,
+          "seconds": 0.07226466713473201
+        },
+        "forward/bilinear": {
+          "holes": 16345,
+          "hole_ratio": 0.011487959606239554,
+          "seconds": 0.3558818749152124
+        },
+        "inverse/nearest": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.11129704071208835,
+          "psnr_vs_cubic_db": 35.84117840517233
+        },
+        "inverse/bilinear": {
+          "holes": 0,
+          "hole_ratio": 0.0,
+          "seconds": 0.25112441601231694,
+          "psnr_vs_cubic_db": 44.43311269106986
+        }
+      }
+    }
+  },
+  "seconds_median": {
+    "forward/nearest": 0.07683810382150114,
+    "forward/bilinear": 0.3409362295642495,
+    "inverse/nearest": 0.13794885389506817,
+    "inverse/bilinear": 0.3215220000129193
+  },
+  "table": {
+    "columns": [
+      "\ud504\ub808\uc784",
+      "\uba74\uc801 \ube44 (\uad6d\uc18c \ucd5c\uc18c\u2013\ucd5c\ub300)",
+      "\uc21c\ubc29\ud5a5 \ucd5c\uadfc\uc811",
+      "\uc21c\ubc29\ud5a5 \uc30d\uc120\ud615",
+      "\uc5ed\ubc29\ud5a5 \ucd5c\uadfc\uc811 (\uad6c\uba4d / PSNR)",
+      "\uc5ed\ubc29\ud5a5 \uc30d\uc120\ud615"
+    ],
+    "rows": [
+      [
+        0,
+        "3.39 (0.61\u201315.67)",
+        "71.9%",
+        "34.3%",
+        "0.0% / 46.4 dB",
+        "0.0% / 53.9 dB"
+      ],
+      [
+        3,
+        "2.17 (0.60\u20137.01)",
+        "56.6%",
+        "13.3%",
+        "0.0% / 45.7 dB",
+        "0.0% / 54.8 dB"
+      ],
+      [
+        6,
+        "1.04 (0.80\u20131.35)",
+        "8.3%",
+        "0.0%",
+        "0.0% / 43.2 dB",
+        "0.0% / 52.9 dB"
+      ],
+      [
+        13,
+        "1.55 (0.60\u20133.78)",
+        "39.9%",
+        "1.1%",
+        "0.0% / 35.8 dB",
+        "0.0% / 44.4 dB"
+      ],
+      [
+        "\uc2dc\uac04(\ucd08, \uc911\uc559\uac12)",
+        "",
+        "0.08",
+        "0.34",
+        "0.14",
+        "0.32"
+      ]
+    ]
+  },
+  "crop_xywh": [
+    1784,
+    664,
+    90,
+    90
+  ]
+}

@@ -33,30 +33,30 @@ def _inverse_coords(H, img_shape, canvas_shape):
     return x0, x1, y0, y1, sx, sy
 
 
-def footprint(H: np.ndarray, img_shape: tuple[int, ...], canvas_shape: tuple[int, int]) -> np.ndarray:
-    """Canvas pixels whose pre-image lies inside the frame (half-pixel border included):
-    the region a hole-free warp must fill (E5)."""
+def footprint(H: np.ndarray, img_shape: tuple[int, ...], canvas_shape: tuple[int, int],
+              border: float = 0.5) -> np.ndarray:
+    """Canvas pixels whose pre-image lies inside the frame: the region a hole-free warp must fill
+    (E5). border=0.5 includes the half-pixel rim that nearest sampling covers; border=0 keeps only
+    pre-images between pixel centres, where bilinear sampling is defined too."""
     h, w = img_shape[:2]
     x0, x1, y0, y1, sx, sy = _inverse_coords(H, img_shape, canvas_shape)
     out = np.zeros(canvas_shape, bool)
-    out[y0:y1 + 1, x0:x1 + 1] = (sx >= -0.5) & (sx < w - 0.5) & (sy >= -0.5) & (sy < h - 0.5)
+    out[y0:y1 + 1, x0:x1 + 1] = ((sx >= -border) & (sx <= w - 1 + border) & (sy >= -border)
+                                 & (sy <= h - 1 + border))
+    if border > 0:                                       # half-open rim: x = w - 0.5 rounds outside
+        out[y0:y1 + 1, x0:x1 + 1] &= (sx < w - 1 + border) & (sy < h - 1 + border)
     return out
 
 
-def warp_inverse(img: np.ndarray, H: np.ndarray, canvas_shape: tuple[int, int],
-                 method: str = "bilinear") -> tuple[np.ndarray, np.ndarray]:
-    """For every canvas pixel p, sample img at H^-1 p (method: 'bilinear' or 'nearest').
-    H maps img coordinates to canvas coordinates. Returns (warped (h, w[, c]), valid mask (h, w)).
-
-    Every canvas pixel asks the source for a value, so no pixel is left unvisited: no holes."""
+def sample(img: np.ndarray, sx: np.ndarray, sy: np.ndarray, method: str = "bilinear"
+           ) -> tuple[np.ndarray, np.ndarray]:
+    """Values of img at (sx, sy) and a mask of the positions where the method is defined."""
     h, w = img.shape[:2]
-    out, mask = _empty(img, canvas_shape)
-    x0, x1, y0, y1, sx, sy = _inverse_coords(H, img.shape, canvas_shape)
     if method == "nearest":
         rx, ry = np.round(sx).astype(int), np.round(sy).astype(int)
         valid = (rx >= 0) & (rx < w) & (ry >= 0) & (ry < h)
-        vals = img[np.clip(ry, 0, h - 1), np.clip(rx, 0, w - 1)]
-    elif method == "bilinear":
+        return img[np.clip(ry, 0, h - 1), np.clip(rx, 0, w - 1)], valid
+    if method == "bilinear":
         valid = (sx >= 0) & (sx <= w - 1) & (sy >= 0) & (sy <= h - 1)
         ix = np.clip(np.floor(sx).astype(int), 0, w - 2)
         iy = np.clip(np.floor(sy).astype(int), 0, h - 2)
@@ -65,8 +65,19 @@ def warp_inverse(img: np.ndarray, H: np.ndarray, canvas_shape: tuple[int, int],
             fx, fy = fx[..., None], fy[..., None]
         vals = ((1 - fx) * (1 - fy) * img[iy, ix] + fx * (1 - fy) * img[iy, ix + 1]
                 + (1 - fx) * fy * img[iy + 1, ix] + fx * fy * img[iy + 1, ix + 1])
-    else:
-        raise ValueError(method)
+        return vals, valid
+    raise ValueError(method)
+
+
+def warp_inverse(img: np.ndarray, H: np.ndarray, canvas_shape: tuple[int, int],
+                 method: str = "bilinear") -> tuple[np.ndarray, np.ndarray]:
+    """For every canvas pixel p, sample img at H^-1 p (method: 'bilinear' or 'nearest').
+    H maps img coordinates to canvas coordinates. Returns (warped (h, w[, c]), valid mask (h, w)).
+
+    Every canvas pixel asks the source for a value, so no pixel is left unvisited: no holes."""
+    out, mask = _empty(img, canvas_shape)
+    x0, x1, y0, y1, sx, sy = _inverse_coords(H, img.shape, canvas_shape)
+    vals, valid = sample(img, sx, sy, method)
     region = out[y0:y1 + 1, x0:x1 + 1]
     region[valid] = vals[valid]
     mask[y0:y1 + 1, x0:x1 + 1] = valid

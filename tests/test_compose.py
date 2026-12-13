@@ -4,7 +4,7 @@ import numpy as np
 from src.blend import alpha_map, blend_pair
 from src.chain import canvas_bounds, chain_homographies
 from src.homography import apply_homography
-from src.warp import count_holes, warp_forward, warp_inverse
+from src.warp import count_holes, footprint, sample, warp_forward, warp_inverse
 from tests.conftest import call
 
 
@@ -52,6 +52,24 @@ def test_forward_warp_has_holes_when_enlarging(rng):
     footprint = np.zeros((40, 40), bool)
     footprint[:39, :39] = True
     assert count_holes(mask, footprint) > 0
+
+
+def test_inverse_warp_fills_inner_footprint(rng):
+    img = rng.uniform(size=(20, 30, 3))
+    H = np.array([[2.1, 0.2, 7.0], [0.1, 1.8, 4.0], [0.001, 0.0005, 1.0]])
+    fp = footprint(H, img.shape, (80, 120), border=0)
+    assert fp.sum() > 0 and fp.sum() < footprint(H, img.shape, (80, 120)).sum()
+    for method in ("nearest", "bilinear"):
+        _, mask = warp_inverse(img, H, (80, 120), method)
+        assert count_holes(mask, fp) == 0
+    _, mask = warp_forward(img, H, (80, 120), "nearest")
+    assert count_holes(mask, fp) > 0
+
+
+def test_sample_bilinear_midpoint():
+    img = np.array([[0.0, 1.0], [2.0, 3.0]])
+    vals, ok = sample(img, np.array([0.5, 2.0]), np.array([0.5, 0.0]), "bilinear")
+    assert np.isclose(vals[0], 1.5) and ok.tolist() == [True, False]
 
 
 def test_count_holes():
