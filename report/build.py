@@ -5,7 +5,7 @@
 
 1. Collects everything the report shows from the repository into report/generated/data.json:
    capture checks (summary.json), each experiment's results/<exp>/stats.json and figures,
-   the final panoramas, LOG.md and AI_USE.md. The report reads numbers only from this file,
+   the final panoramas, report/log.md (or LOG.md) and AI_USE.md. The report reads numbers only from this file,
    so every number in it comes from the submitted statistics.
 2. Compiles report/report.typ with Typst.
 3. Prints the page count (limit: 10) and the number of TODO boxes left.
@@ -75,7 +75,9 @@ def collect() -> dict:
         f = config.RESULTS / "panorama" / f"set{s}.jpg"
         pano[f"set{s}"] = {"image": rel(f) if f.exists() else None,
                            "stats": read_json(config.RESULTS / "panorama" / f"set{s}_stats.json")}
-    log = parse_log((ROOT / "LOG.md").read_text()) if (ROOT / "LOG.md").exists() else []
+    # the report shows the condensed log (report/log.md) when it exists; LOG.md keeps everything
+    log_file = next((f for f in (ROOT / "report" / "log.md", ROOT / "LOG.md") if f.exists()), None)
+    log = parse_log(log_file.read_text()) if log_file else []
     log = [{"date": d["date"], "items": [segments(i) for i in d["items"]]} for d in log]
     ai = parse_md_table((ROOT / "AI_USE.md").read_text()) if (ROOT / "AI_USE.md").exists() else []
     return {

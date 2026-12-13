@@ -25,7 +25,7 @@ hartley1997:
 hartley2004:
   type: book
   title: Multiple View Geometry in Computer Vision
-  author: [Hartley, Richard, Zisserman, Andrew]
+  author: ["Hartley, Richard", "Zisserman, Andrew"]
   edition: 2
   publisher: Cambridge University Press
   date: 2004

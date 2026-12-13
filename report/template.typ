@@ -8,7 +8,7 @@
 
 #let setup(title: "", author: "", byline: [], body) = {
   set document(title: title, author: author)
-  set page(paper: "a4", margin: (x: 1.8cm, y: 1.8cm), numbering: "1 / 1",
+  set page(paper: "a4", margin: (x: 1.8cm, y: 1.5cm), numbering: "1 / 1",
            number-align: center)
   set text(font: serif, size: 9.5pt, lang: "ko")
   set par(justify: true, leading: 0.62em, spacing: 0.9em)
