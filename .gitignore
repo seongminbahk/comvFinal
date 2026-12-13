@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+.DS_Store
+# original videos exceed GitHub's limit: upload them to cloud storage and link them in README
+data/**/video/
+*.mp4
+*.mov
+*.MOV
+*_h264.mp4
+
+# assignment handout
+*.pdf
