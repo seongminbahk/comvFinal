@@ -178,7 +178,10 @@
 ]
 
 == E7 프레임 간격
-#prediction(date: none)[#todo[실행 전에 작성.]]
+#prediction(date: "2026-12-13")[
+  + 간격넓히면 인라이너수는 적어짐
+  + 간격이 넓을때 오차가 커짐
+]
 #exp-table("E7", [간격 5/15/30/60 프레임: 쌍당 inlier, 마지막 프레임 누적 오차.])
 #exp-figure("E7", "fig_interval.png", [간격에 따른 inlier와 누적 오차.], width: 80%)
 #todo[해석: 누적 오차 측정 방법(공통 키프레임 체크포인트)도 함께.]
