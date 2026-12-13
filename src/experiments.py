@@ -522,10 +522,97 @@ def e3_homography():
     print("cond median:", stats["cond_median"], "inliers median:", stats["inliers_median"])
 
 
+E4_ITERS = (20, 100, 500)
+E4_TAUS = (1.0, 3.0, 10.0)
+E4_RUNS = 10
+E4_FAIL_PX = 10.0
+
+
 @experiment("E4")
 def e4_ransac():
-    """n_iter 20/100/500 x tau 1/3/10: inliers, variance over 10 runs (seeds 0..9)."""
-    raise NotImplementedError
+    """n_iter 20/100/500 x tau 1/3/10: inliers, variance over 10 runs (seeds 0..9).
+
+    Two settings: "normal" = the 13 adjacent pairs with ratio 0.75 (pipeline setting; inlier mean/std
+    averaged over pairs), "hard" = the pair with the lowest w when the ratio test is off. Refit and
+    normalisation on. Also the check-point reprojection error and the failure rate (> E4_FAIL_PX)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from .homography import ransac, reprojection_error
+
+    _, grays = load_frames(config.frames_dir(1))
+    cps = load_checkpoints(config.checkpoints_path(1))
+    gt = reference_homographies(grays)
+    F = final_features(grays)
+    n_pairs = len(grays) - 1
+    pairs = {}
+    for ratio in (config.RATIO, None):
+        for i in range(n_pairs):
+            (xa, da), (xb, db) = F[i], F[i + 1]
+            m = match_ratio(da, db, ratio)
+            w = float(correct_by_homography(xa, xb, m, gt[f"{i}-{i + 1}"]).mean())
+            pairs[(ratio, i)] = (xa[m[:, 0]], xb[m[:, 1]], w)
+    hard = min(range(n_pairs), key=lambda i: pairs[(None, i)][2])
+    settings = {"normal": [(config.RATIO, i) for i in range(n_pairs)], "hard": [(None, hard)]}
+
+    stats = {"runs": E4_RUNS, "fail_px": E4_FAIL_PX, "hard_pair": f"{hard}-{hard + 1}",
+             "hard_w": pairs[(None, hard)][2], "hard_matches": len(pairs[(None, hard)][0]),
+             "normal_w_range": [min(pairs[(config.RATIO, i)][2] for i in range(n_pairs)),
+                                max(pairs[(config.RATIO, i)][2] for i in range(n_pairs))], "cells": {}}
+    grids = {}
+    for name, keys in settings.items():
+        g = {k: np.zeros((len(E4_ITERS), len(E4_TAUS))) for k in ("mean", "std", "err", "fail")}
+        for a, n_iter in enumerate(E4_ITERS):
+            for b, tau in enumerate(E4_TAUS):
+                inl = np.zeros((len(keys), E4_RUNS)); err = np.zeros((len(keys), E4_RUNS))
+                for p_, key in enumerate(keys):
+                    src, dst, _ = pairs[key]
+                    for run in range(E4_RUNS):
+                        r = ransac(src, dst, n_iter=n_iter, tau=tau, seed=100 * run + key[1])
+                        inl[p_, run] = r.inliers.sum()
+                        err[p_, run] = reprojection_error(r.H, cps[(key[1], key[1] + 1)])
+                g["mean"][a, b] = inl.mean(1).mean()
+                g["std"][a, b] = inl.std(1).mean()
+                g["err"][a, b] = float(np.median(err))
+                g["fail"][a, b] = float((err > E4_FAIL_PX).mean())
+                stats["cells"][f"{name}/{n_iter}/{tau:g}"] = {
+                    "inliers_mean": g["mean"][a, b], "inliers_std": g["std"][a, b],
+                    "err_median": g["err"][a, b], "fail_rate": g["fail"][a, b]}
+        grids[name] = g
+
+    rows = []
+    for name, label in (("normal", "보통"), ("hard", "어려움")):
+        for a, n_iter in enumerate(E4_ITERS):
+            row = [label, n_iter]
+            for b in range(len(E4_TAUS)):
+                gg = grids[name]
+                row.append(f"{gg['mean'][a, b]:.0f}±{gg['std'][a, b]:.1f} / {gg['err'][a, b]:.2f}"
+                           + (f" ({gg['fail'][a, b]:.0%})" if gg["fail"][a, b] > 0 else ""))
+            rows.append(row)
+    stats["table"] = {"columns": ["상황", "반복"] + [f"τ = {t:g} px" for t in E4_TAUS], "rows": rows}
+
+    fig, axes = plt.subplots(1, 4, figsize=(12, 2.8))
+    panels = [("normal", "std", "normal: inlier std"), ("normal", "err", "normal: error (px)"),
+              ("hard", "std", "hard: inlier std"), ("hard", "err", "hard: error (px)")]
+    for ax, (name, key, title) in zip(axes, panels):
+        z = grids[name][key]
+        im = ax.imshow(z, cmap="viridis_r" if key == "err" else "magma_r", aspect="auto",
+                       norm=matplotlib.colors.LogNorm() if key == "err" else None)
+        for a in range(z.shape[0]):
+            for b in range(z.shape[1]):
+                ax.text(b, a, f"{z[a, b]:.1f}" if key == "std" else f"{z[a, b]:.2f}", ha="center", va="center",
+                        fontsize=8, color="white" if im.norm(z[a, b]) > 0.5 else "black")
+        ax.set_xticks(range(len(E4_TAUS)), [f"τ={t:g}" for t in E4_TAUS], fontsize=8)
+        ax.set_yticks(range(len(E4_ITERS)), [str(n) for n in E4_ITERS], fontsize=8)
+        ax.set_title(title, fontsize=9)
+    axes[0].set_ylabel("iterations")
+    fig.tight_layout()
+    d = out_dir("E4")
+    fig.savefig(d / "fig_heatmap.png", dpi=200)
+    save_stats(d / "stats.json", stats)
+    print("hard pair", stats["hard_pair"], "w", round(stats["hard_w"], 3), "normal w", stats["normal_w_range"])
+    for r in rows:
+        print(r)
 
 
 @experiment("E5")

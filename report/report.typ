@@ -134,9 +134,16 @@
   + 반복수를 늘리면 평균은 올라가고 표준편차는 적어진다, 보통 상황과 어려운 상황에서 증가하고 적어지는 속도가 다르다
   + 크면 인라이어 수는 늘어나지만 오차는 커진다
 ]
-#exp-table("E4", [반복 20/100/500 × $tau$ = 1/3/10 px: inlier 수의 평균과 분산(10회).])
-#exp-figure("E4", "fig_heatmap.png", [inlier 수 평균과 분산.], width: 80%)
-#todo[해석.]
+#let e4 = stats("E4")
+#exp-table("E4", [칸마다 "inlier 평균 ± 표준편차(10회) / 체크포인트 오차 중앙값(px)", 괄호는 오차 10 px 초과 비율. 보통 = 인접 13쌍, 비율 0.75($w$ #(fmt(e4.normal_w_range.at(0)))–#(fmt(e4.normal_w_range.at(1)))). 어려움 = 비율 검사를 끈 가장 어려운 쌍 #(e4.hard_pair) ($w$ = #(fmt(e4.hard_w)), 매칭 #(e4.hard_matches)개). 재추정과 정규화 사용.], size: 7.5pt)
+#exp-figure("E4", "fig_heatmap.png", [inlier 수 표준편차와 오차 중앙값(px). 왼쪽 둘은 보통, 오른쪽 둘은 어려움.])
+#let e4c(k) = e4.cells.at(k)
+#todo[아래 해석은 Claude 초안. 본인 말로 검토, 수정 후 이 상자 삭제.]
+#if e4 != none [
+*예측 1 (반복을 늘리면 평균 ↑, 표준편차 ↓, 속도는 상황마다 다름): 적중.* $tau$ = 3 px에서 보통 상황은 20회부터 이미 오차 #(fmt(e4c("normal/20/3").err_median)) px로 성공했고, 500회까지 표준편차가 #(fmt(e4c("normal/20/3").inliers_std, digits: 1)) → #(fmt(e4c("normal/500/3").inliers_std, digits: 1))로 줄었다. 어려운 상황은 20회에서 10번 중 #(calc.round(e4c("hard/20/3").fail_rate * 10))번 실패했고(표준편차 #(fmt(e4c("hard/20/3").inliers_std, digits: 1))), 500회에서야 안정되었다. 깨끗한 4점 표본을 뽑을 확률 $w^4$가 보통 상황은 약 0.4, 어려운 상황은 #(fmt(calc.pow(e4.hard_w, 4), digits: 3))이라, 20회 안에 한 번도 못 뽑을 확률이 각각 거의 0과 약 77%다. E2의 이론 $N$(341회)과도 맞는다.
+
+*예측 2 ($tau$가 크면 inlier ↑, 오차 ↑): 반만 적중.* inlier 수는 예측대로 늘었다(보통 500회에서 #(fmt(e4c("normal/500/1").inliers_mean, digits: 0)) → #(fmt(e4c("normal/500/3").inliers_mean, digits: 0)) → #(fmt(e4c("normal/500/10").inliers_mean, digits: 0))). 하지만 오차는 $tau$ = 3에서 가장 작았고 *양쪽 모두* 나빠졌다(#(fmt(e4c("normal/500/1").err_median)) / #(fmt(e4c("normal/500/3").err_median)) / #(fmt(e4c("normal/500/10").err_median)) px). $tau$ = 10은 틀린 매칭까지 재추정에 넣어 H를 끌어당긴다. $tau$ = 1은 키포인트 위치 오차(약 0.9 px, E1b)보다 크게 여유가 없어 맞는 매칭까지 버리고, 남은 inlier가 실행마다 달라져 500회에서도 표준편차가 가장 컸다. 반대로 $tau$ = 10은 대부분의 H에서 inlier 집합이 같아 표준편차가 0에 가까웠다. 이 표준편차는 "안정"이 아니라 "판정이 둔감함"을 뜻한다. 결론: $tau$는 위치 잡음의 2–3배인 3 px, 반복 수는 최악의 쌍에 맞춰 500회(또는 적응형)가 적절하다.
+]
 
 == E5 워핑
 #prediction(date: none)[#todo[실행 전에 작성.]]
