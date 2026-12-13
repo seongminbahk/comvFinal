@@ -95,7 +95,11 @@
 ]
 
 == E2 비율 검사
-#prediction(date: none)[#todo[실행 전에 작성.]]
+#prediction(date: "2026-12-13")[
+  + 엄격할수록 다 적어진다
+  + 검사를 끄면 무조건 매칭된다(부정확)
+  + 비율에 비해서 크게 달라지지 않고 0.7정도면 좋음
+]
 #exp-table("E2", [비율별 매칭 수, inlier 비율, 필요 RANSAC 반복 수.])
 #exp-figure("E2", "fig_ratio.png", [비율별 매칭 시각화(초록: inlier, 빨강: outlier).])
 #todo[해석.]
