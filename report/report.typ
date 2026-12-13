@@ -130,7 +130,10 @@
 ]
 
 == E4 RANSAC 반복 수와 임계값
-#prediction(date: none)[#todo[실행 전에 작성.]]
+#prediction(date: "2026-12-13")[
+  + 반복수를 늘리면 평균은 올라가고 표준편차는 적어진다, 보통 상황과 어려운 상황에서 증가하고 적어지는 속도가 다르다
+  + 크면 인라이어 수는 늘어나지만 오차는 커진다
+]
 #exp-table("E4", [반복 20/100/500 × $tau$ = 1/3/10 px: inlier 수의 평균과 분산(10회).])
 #exp-figure("E4", "fig_heatmap.png", [inlier 수 평균과 분산.], width: 80%)
 #todo[해석.]
