@@ -883,10 +883,103 @@ def e6_blending():
            for k, v in stats["sets"].items()})
 
 
+E7_KEY_STEP = 60            # source frames between common keyframes (src 0, 60, ..., 360)
+E7_REF_SRC = 180            # middle common keyframe: the reference of every chain
+E7_ENDS_SRC = (0, 360)
+
+
+def frame_grid(shape, nx=9, ny=5):
+    h, w = shape[:2]
+    xs, ys = np.meshgrid(np.linspace(0, w - 1, nx), np.linspace(0, h - 1, ny))
+    return np.c_[xs.ravel(), ys.ravel()]
+
+
 @experiment("E7")
 def e7_interval():
-    """every 5 / 15 / 30 / 60 frames: inliers per pair, accumulated error at the last frame."""
-    raise NotImplementedError
+    """every 5 / 15 / 30 / 60 frames: inliers per pair, accumulated error at the last frame.
+
+    Ground truth: one direct OpenCV homography (cross-check) from each end keyframe (source frames
+    0 and 360, about 30 degrees apart from it) to the reference keyframe (180): independent of every
+    chain. Each interval's own chain maps the end keyframes to the reference; the error is the
+    mean distance over a 9x5 grid of frame points, mapped there by our chain and back by
+    the inverse ground truth (end-frame pixels), using only grid points that the ground truth maps
+    inside the reference frame (where its matches are). For comparison, OpenCV's own 3-hop chain
+    over the every-60 frames is scored the same way."""
+    import time
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from .chain import chain_homographies, map_points
+    from .pipeline import PipelineConfig, pairwise_homographies
+    from tools.check_checkpoints import reference_homography
+
+    def ocv_chain(grays, every):
+        G = [reference_homography(to_uint8(grays[k]), to_uint8(grays[k + 1]))[0] for k in range(len(grays) - 1)]
+        return chain_homographies(G, E7_REF_SRC // every)
+
+    _, g60 = load_frames(config.frames_dir(1, 60))
+    ref = to_uint8(g60[E7_REF_SRC // E7_KEY_STEP])
+    gt, gt_info = {}, {}
+    for src in E7_ENDS_SRC:                   # one direct hop from each end to the reference: no chain
+        H, n, fit = reference_homography(to_uint8(g60[src // E7_KEY_STEP]), ref)
+        gt[src], gt_info[str(src)] = H, {"inliers": n, "fit_median_px": fit}
+    full = frame_grid(g60[0].shape, 17, 9)
+    h, w = g60[0].shape
+    grids = {}
+    for src in E7_ENDS_SRC:                   # only where the direct homography is supported by matches
+        q = map_points(gt[src], full)
+        grids[src] = full[(q[:, 0] >= 0) & (q[:, 0] <= w - 1) & (q[:, 1] >= 0) & (q[:, 1] <= h - 1)]
+        gt_info[str(src)]["grid_points"] = len(grids[src])
+
+    def end_errors(H_to_ref, every):
+        # measured back in the end frame's own pixels: the reference frame stretches frame 0 by ~3x,
+        # which would inflate every error by the same factor
+        return {src: float(np.linalg.norm(map_points(np.linalg.inv(gt[src]) @ H_to_ref[src // every], grids[src])
+                                          - grids[src], axis=1).mean())
+                for src in E7_ENDS_SRC}
+
+    stats = {"key_step": E7_KEY_STEP, "ref_src": E7_REF_SRC, "intervals": {}, "gt_direct": gt_info,
+             "opencv_chain_error_px": {"every60": end_errors(ocv_chain(g60, 60), 60)}}
+    rows = []
+    for every in config.E7_INTERVALS:
+        _, grays = load_frames(config.frames_dir(1, every))
+        t = time.perf_counter()
+        results, pair_stats = pairwise_homographies(grays, PipelineConfig())
+        dt = time.perf_counter() - t
+        H_to_ref = chain_homographies([r.H for r in results], E7_REF_SRC // every)
+        inl = np.array([r.inliers.sum() for r in results])
+        ratio = np.array([r.inliers.mean() for r in results])
+        err = end_errors(H_to_ref, every)
+        hops = E7_REF_SRC // every
+        stats["intervals"][str(every)] = {"frames": len(grays), "pairs": len(results), "hops_to_end": hops,
+                                          "inliers": inl.tolist(), "inlier_ratio": ratio.tolist(),
+                                          "end_error_px": err, "seconds": dt}
+        rows.append([every, len(grays), hops, int(np.median(inl)), int(inl.min()), float(np.median(ratio)),
+                     err[0], err[360], dt])
+        print(rows[-1])
+    stats["table"] = {"columns": ["간격", "프레임", "끝까지 곱한 횟수", "inlier 중앙값", "inlier 최소",
+                                  "inlier 비율 중앙값", "누적 오차 src 0 (px)", "누적 오차 src 360 (px)", "시간 (초)"],
+                      "rows": rows}
+
+    fig, axes = plt.subplots(1, 2, figsize=(9, 2.8))
+    ev = [r[0] for r in rows]
+    axes[0].plot(ev, [r[3] for r in rows], "o-", label="median")
+    axes[0].plot(ev, [r[4] for r in rows], "s--", label="min")
+    axes[0].set_xlabel("interval (frames)"); axes[0].set_ylabel("inliers per pair"); axes[0].legend(fontsize=8)
+    axes[1].plot(ev, [r[6] for r in rows], "o-", label="frame 0 (left end)")
+    axes[1].plot(ev, [r[7] for r in rows], "s-", label="frame 360 (right end)")
+    oc = stats["opencv_chain_error_px"]["every60"]
+    axes[1].axhline(oc[0], color="C0", ls=":", lw=1, label="OpenCV 3-hop chain, frame 0")
+    axes[1].axhline(oc[360], color="C1", ls=":", lw=1, label="OpenCV 3-hop chain, frame 360")
+    axes[1].set_ylim(0, None)
+    axes[1].set_xlabel("interval (frames)"); axes[1].set_ylabel("accumulated error (px)"); axes[1].legend(fontsize=7)
+    for ax in axes:
+        ax.set_xticks(ev); ax.grid(alpha=0.3)
+    fig.tight_layout()
+    d = out_dir("E7")
+    fig.savefig(d / "fig_interval.png", dpi=200)
+    save_stats(d / "stats.json", stats)
+    print("gt", gt_info, "opencv chain", stats["opencv_chain_error_px"])
 
 
 @experiment("E8")
