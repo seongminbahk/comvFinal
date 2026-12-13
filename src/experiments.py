@@ -982,10 +982,109 @@ def e7_interval():
     print("gt", gt_info, "opencv chain", stats["opencv_chain_error_px"])
 
 
+E8_RENDER_PIXELS = 6e6       # both panoramas are rendered at one common scale, this many px at most
+
+
+def in_front(H, shape):
+    """True if all four corners of the frame map in front of the reference camera (w' > 0 with the
+    sign fixed by the frame centre); otherwise part of the frame lies past 90 degrees."""
+    from .chain import frame_corners
+    h, w = shape[:2]
+    s = np.sign((H @ [w / 2, h / 2, 1.0])[2])
+    c = frame_corners(shape)
+    return bool(np.all((s * H @ np.c_[c, np.ones(len(c))].T)[2] > 0))
+
+
 @experiment("E8")
 def e8_reference():
-    """reference first vs middle: area stretch of the end frames, canvas size."""
-    raise NotImplementedError
+    """reference first vs middle: area stretch of the end frames, canvas size.
+
+    One set of pairwise homographies, chained to frame 0 or to the middle frame. A frame "fits" if
+    all its corners map in front of the reference camera; for the first-frame reference, frames
+    are added from the reference outward until one does not fit or the canvas exceeds the limit
+    of canvas_bounds. Both panoramas are then rendered at one common scale for the figure."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from .chain import area_stretch, canvas_bounds, chain_homographies
+    from .pipeline import PipelineConfig, pairwise_homographies
+
+    colors, grays = load_frames(config.frames_dir(1))
+    n = len(grays)
+    results, _ = pairwise_homographies(grays, PipelineConfig())
+    shape0 = grays[0].shape
+    stats, built = {"refs": {}}, {}
+    for name, ref in (("first", 0), ("middle", n // 2)):
+        H_to_ref = chain_homographies([r.H for r in results], ref)
+        H_to_ref = [H * np.sign((H @ [shape0[1] / 2, shape0[0] / 2, 1.0])[2]) for H in H_to_ref]
+        order = sorted(range(n), key=lambda i: abs(i - ref))
+        fitted, reason, canvas = [], None, None
+        for i in order:
+            if not in_front(H_to_ref[i], shape0):
+                reason = f"frame {i} crosses 90 degrees"
+                break
+            try:
+                T, cs = canvas_bounds([H_to_ref[k] for k in fitted + [i]], [shape0] * (len(fitted) + 1))
+            except ValueError:
+                reason = f"canvas limit exceeded at frame {i}"
+                break
+            fitted.append(i)
+            canvas = (T, cs)
+        stretch = [area_stretch(H, shape0) if in_front(H, shape0) else None for H in H_to_ref]
+        fitted.sort()
+        stats["refs"][name] = {"ref": ref, "frames_fitted": fitted, "stopped": reason,
+                               "canvas_hw": list(canvas[1]), "canvas_mpx": canvas[1][0] * canvas[1][1] / 1e6,
+                               "stretch": stretch,
+                               "max_stretch_fitted": max(stretch[i] for i in fitted)}
+        built[name] = (H_to_ref, fitted, canvas)
+
+    scale = np.sqrt(E8_RENDER_PIXELS / max(v["canvas_mpx"] * 1e6 for v in stats["refs"].values()))
+    S = np.diag([scale, scale, 1.0])
+    panos = {}
+    for name, (H_to_ref, fitted, (T, (h, w))) in built.items():
+        shape = (int(np.ceil(h * scale)), int(np.ceil(w * scale)))
+        H_c = [S @ T @ H_to_ref[i] for i in fitted]
+        ref_pos = fitted.index(stats["refs"][name]["ref"])
+        pano, mask = panorama_with_band([colors[i] for i in fitted], [grays[i] for i in fitted],
+                                        config.BLEND_BAND * scale, (H_c, shape, ref_pos))
+        panos[name] = pano
+    stats["render_scale"] = float(scale)
+
+    rows = []
+    for name, label in (("first", "첫 프레임 (0)"), ("middle", "가운데 (7)")):
+        r = stats["refs"][name]
+        rows.append([label, f"{len(r['frames_fitted'])}/{n}", f"{r['canvas_hw'][1]}×{r['canvas_hw'][0]}",
+                     r["canvas_mpx"], r["max_stretch_fitted"],
+                     "–" if r["stopped"] is None else r["stopped"].replace("frame", "프레임").replace(
+                         "crosses 90 degrees", "이 90°를 넘음").replace("프레임 ", "프레임 ").replace(" 이 90", "이 90").replace("canvas limit exceeded at", "캔버스 한도 초과:")])
+    stats["table"] = {"columns": ["기준", "들어간 프레임", "캔버스 (가로×세로)", "캔버스 (Mpx)",
+                                  "최대 면적 확대율", "멈춘 이유"], "rows": rows}
+
+    widths = [panos["first"].shape[1], panos["middle"].shape[1]]
+    heights = [panos["first"].shape[0], panos["middle"].shape[0]]
+    fig = plt.figure(figsize=(12, 6.2))
+    gs = fig.add_gridspec(3, 2, height_ratios=[heights[0], heights[1], 0.55 * heights[0]], width_ratios=[1, 0.0001])
+    ax0 = fig.add_subplot(gs[0, 0]); ax1 = fig.add_subplot(gs[1, 0]); ax2 = fig.add_subplot(gs[2, 0])
+    for ax, name in ((ax0, "first"), (ax1, "middle")):
+        ax.imshow(np.clip(panos[name][:, :, ::-1], 0, 1))
+        ax.set_xlim(0, max(widths)); ax.set_ylim(max(heights[0], heights[1]) if ax is ax0 else heights[1], 0)
+        r = stats["refs"][name]
+        ax.set_title(f"reference = frame {r['ref']}: {len(r['frames_fitted'])} of {n} frames, "
+                     f"canvas {r['canvas_hw'][1]} x {r['canvas_hw'][0]} px", fontsize=9)
+        ax.set_axis_off()
+    for name, mk in (("first", "o-"), ("middle", "s-")):
+        st = stats["refs"][name]["stretch"]
+        xs = [i for i in range(n) if st[i] is not None]
+        ax2.plot(xs, [st[i] for i in xs], mk, label=f"reference {stats['refs'][name]['ref']}", ms=4)
+    ax2.set_yscale("log"); ax2.set_xlabel("frame"); ax2.set_ylabel("area stretch")
+    ax2.set_xticks(range(n)); ax2.grid(alpha=0.3, which="both"); ax2.legend(fontsize=8)
+    fig.tight_layout()
+    d = out_dir("E8")
+    fig.savefig(d / "fig_reference.png", dpi=170)
+    save_stats(d / "stats.json", stats)
+    for r in rows:
+        print(r)
+    print({k: [None if x is None else round(x, 2) for x in v["stretch"]] for k, v in stats["refs"].items()})
 
 
 @experiment("E9")

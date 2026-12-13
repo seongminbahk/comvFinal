@@ -17,3 +17,15 @@ def test_checkpoint_homographies_cover_every_pair():
     gt = checkpoint_homographies()
     assert set(gt) == {f"{i}-{i + 1}" for i in range(13)}
     assert all(np.isclose(H[2, 2], 1.0) for H in gt.values())
+
+
+def test_in_front_detects_corners_past_90_degrees():
+    from src.experiments import in_front
+    K = np.array([[1000.0, 0, 640], [0, 1000.0, 360], [0, 0, 1]])
+
+    def rot_y(deg):
+        t = np.radians(deg)
+        return np.array([[np.cos(t), 0, np.sin(t)], [0, 1, 0], [-np.sin(t), 0, np.cos(t)]])
+    shape = (720, 1280)                          # half field of view ~ 32.6 degrees
+    assert in_front(K @ rot_y(40) @ np.linalg.inv(K), shape)
+    assert not in_front(K @ rot_y(65) @ np.linalg.inv(K), shape)
