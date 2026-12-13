@@ -67,7 +67,11 @@
 ]
 
 == E1b SIFT 개선
-#prediction(date: none)[#todo[실행 전에 작성.]]
+#prediction(date: "2026-12-13")[
+  + 스케일(1.5×, 3×)을 가장 많이 개선할 항목: scale_window
+  + 회전(15°, 30°)을 가장 많이 개선할 항목: orientation_interp
+  + clip은 효과 없을 것
+]
 #exp-table("E1b", [강의 버전에서 개선을 하나씩 더할 때의 정답 매칭 수와 정밀도(축소, 회전 사본). 각 행의 동기가 된 실패를 함께 적는다.])
 #exp-table("E1b", [최종 버전에서 개선을 하나씩 뺄 때의 변화(ablation).], key: "ablation")
 #exp-figure("E1b", "fig_ablation.png", [개선 항목별 효과.], width: 80%)
