@@ -59,9 +59,9 @@
 #let ed = if e1a == none { none } else { e1a.sift_edge_diagnostic }
 #todo[아래 해석은 Claude 초안. 본인 말로 검토, 수정 후 이 상자 삭제.]
 #if e1a != none [
-*결과.* 인접 쌍에서 SIFT의 정답 수는 Harris보다 많았지만(#e1a-row("SIFT").at(2) 대 #e1a-row("Harris").at(2)), 정밀도는 더 낮았다(#fmt(e1a-row("SIFT").at(3)) 대 #fmt(e1a-row("Harris").at(3))). 예측 1은 정답 수만 맞았다. 축소 사본에서 Harris는 배율이 커질수록 단조롭게 나빠져 예측 2와 같았다. 반면 SIFT는 2×에서만 좋았고(정밀도 #fmt(e1a-row("SIFT").at(7))), 1.5×와 3×에서는 정밀도가 Harris보다도 낮아 예측 2가 빗나갔다.
+*결과.* 인접 쌍에서 SIFT의 정답 수는 Harris보다 많았지만(#(e1a-row("SIFT").at(2)) 대 #(e1a-row("Harris").at(2))), 정밀도는 더 낮았다(#(fmt(e1a-row("SIFT").at(3))) 대 #(fmt(e1a-row("Harris").at(3)))). 예측 1은 정답 수만 맞았다. 축소 사본에서 Harris는 배율이 커질수록 단조롭게 나빠져 예측 2와 같았다. 반면 SIFT는 2×에서만 좋았고(정밀도 #(fmt(e1a-row("SIFT").at(7)))), 1.5×와 3×에서는 정밀도가 Harris보다도 낮아 예측 2가 빗나갔다.
 
-*정밀도 차이: 에지 위의 점.* 같은 13쌍에서 SIFT 키포인트의 #calc.round(ed.share_edge_like_keypoints * 100)%가 Lowe의 에지 검사($r = 10$)를 통과하지 못하는 에지형 점이었다(커튼 주름, 벽과 가구의 경계). 에지 위에서는 DoG 헤시안의 고유값 하나만 커서 에지 방향으로 위치가 정해지지 않고, 에지를 따라 비슷한 디스크립터가 반복된다. 실제로 에지형 점에서 시작한 매칭의 정밀도는 #fmt(ed.edge_like.precision), 나머지는 #fmt(ed.not_edge.precision)로 Harris와 비슷했다. Harris는 $R = det M - k (tr M)^2$가 두 고유값이 모두 클 때만 크기 때문에 이런 점이 애초에 남지 않는다.
+*정밀도 차이: 에지 위의 점.* 같은 13쌍에서 SIFT 키포인트의 #calc.round(ed.share_edge_like_keypoints * 100)%가 Lowe의 에지 검사($r = 10$)를 통과하지 못하는 에지형 점이었다(커튼 주름, 벽과 가구의 경계). 에지 위에서는 DoG 헤시안의 고유값 하나만 커서 에지 방향으로 위치가 정해지지 않고, 에지를 따라 비슷한 디스크립터가 반복된다. 실제로 에지형 점에서 시작한 매칭의 정밀도는 #(fmt(ed.edge_like.precision)), 나머지는 #(fmt(ed.not_edge.precision))로 Harris와 비슷했다. Harris는 $R = det M - k (tr M)^2$가 두 고유값이 모두 클 때만 크기 때문에 이런 점이 애초에 남지 않는다.
 
 *스케일 변화: 검출기보다 디스크립터의 한계.* Harris는 창 크기가 고정이라, 이미지를 줄이면 같은 장면이 다른 크기의 창에 담겨 응답 위치와 디스크립터가 함께 달라진다. SIFT 검출기는 스케일 공간에서 점을 찾지만, 강의 버전 디스크립터 창은 옥타브 안에서 16 px로 고정이고 위치도 옥타브 격자에 맞춰진다. 2×는 원본의 한 옥타브와 격자와 창이 정확히 맞아 성능이 높지만, 1.5×와 3×($2^(1.58)$)는 옥타브 사이에 놓여 창 크기와 위치가 어긋난다. 이 결과는 E1b에서 창 크기를 $sigma$에 비례시키는 개선과 서브픽셀 보정을 넣을 동기가 된다.
 ]
@@ -81,17 +81,17 @@
 #let cp(name, lab) = st(name).copies.at(lab)
 #todo[아래 해석은 Claude 초안. 본인 말로 검토, 수정 후 이 상자 삭제.]
 #if e1b != none [
-*결과.* 강의 버전(정답 합 #(st("baseline").total_correct), 정밀도 평균 #fmt(st("baseline").mean_precision))에서 개선 8개를 차례로 시험해 #e1b.steps.filter(s => s.accepted and s.step > 0).len()개를 채택했다. 최종 버전은 정답 합 #(st("clip").total_correct), 정밀도 평균 #fmt(st("clip").mean_precision)이다. 실제 인접 13쌍의 정밀도도 #fmt(st("baseline").adjacent_precision)에서 #fmt(st("clip").adjacent_precision)로 올라, 합성 사본에서만 통하는 개선은 아니었다. 모든 출처는 @lowe2004 이다.
+*결과.* 강의 버전(정답 합 #(st("baseline").total_correct), 정밀도 평균 #(fmt(st("baseline").mean_precision)))에서 개선 8개를 차례로 시험해 #e1b.steps.filter(s => s.accepted and s.step > 0).len()개를 채택했다. 최종 버전은 정답 합 #(st("clip").total_correct), 정밀도 평균 #(fmt(st("clip").mean_precision))이다. 실제 인접 13쌍의 정밀도도 #(fmt(st("baseline").adjacent_precision))에서 #(fmt(st("clip").adjacent_precision))로 올라, 합성 사본에서만 통하는 개선은 아니었다. 모든 출처는 @lowe2004 이다.
 
 *창 크기를 σ에 비례 (scale_window, 6.1절; 예측 1 적중).* E1a에서 본 실패(1.5×, 3× 붕괴)를 겨냥했다. 정답 수가 1.5×에서 #(cp("baseline", "1.5x").correct) → #(cp("scale_window", "1.5x").correct), 3×에서 #(cp("baseline", "3.0x").correct) → #(cp("scale_window", "3.0x").correct)로 늘었다. 창이 σ에 비례하면 사본의 점도 원본과 같은 장면 영역을 담는다. 2×는 오히려 #(cp("baseline", "2.0x").correct) → #(cp("scale_window", "2.0x").correct)로 줄었는데, 고정 16 px 창이 2×에서는 우연히 옥타브와 정확히 맞았기 때문이다.
 
-*주 방향 보간 (orientation_interp, 5절; 예측 2 부분 적중).* 진단해 보니 강의 버전의 주 방향 오차 중앙값은 15°에서 #fmt(cp("baseline", "15deg").orient_err_median_deg, digits: 1)°, 30°와 90°에서는 0°였다. 36-bin(10° 간격) 히스토그램에서 30°와 90°는 bin 경계에 맞아 양자화 오차가 상쇄되지만, 15°는 bin 반 칸만큼 어긋난다. 포물선 보간 후 15°의 오차는 #fmt(cp("orientation_interp", "15deg").orient_err_median_deg, digits: 1)°, 정답 수는 #(cp("scale_window", "15deg").correct) → #(cp("orientation_interp", "15deg").correct)로 늘었다. 30°에는 효과가 거의 없었다. 15°를 가장 많이 끌어올린 것은 오히려 다중 방향(#(cp("orientation_interp", "15deg").correct) → #(cp("multi_orientation", "15deg").correct))과 삼선형 보간(→ #(cp("trilinear", "15deg").correct))이었다.
+*주 방향 보간 (orientation_interp, 5절; 예측 2 부분 적중).* 진단해 보니 강의 버전의 주 방향 오차 중앙값은 15°에서 #(fmt(cp("baseline", "15deg").orient_err_median_deg, digits: 1))°, 30°와 90°에서는 0°였다. 36-bin(10° 간격) 히스토그램에서 30°와 90°는 bin 경계에 맞아 양자화 오차가 상쇄되지만, 15°는 bin 반 칸만큼 어긋난다. 포물선 보간 후 15°의 오차는 #(fmt(cp("orientation_interp", "15deg").orient_err_median_deg, digits: 1))°, 정답 수는 #(cp("scale_window", "15deg").correct) → #(cp("orientation_interp", "15deg").correct)로 늘었다. 30°에는 효과가 거의 없었다. 15°를 가장 많이 끌어올린 것은 오히려 다중 방향(#(cp("orientation_interp", "15deg").correct) → #(cp("multi_orientation", "15deg").correct))과 삼선형 보간(→ #(cp("trilinear", "15deg").correct))이었다.
 
-*채택하지 않은 개선.* 서브픽셀 보정(refine, 4절)은 위치 오차 중앙값을 #fmt(cp("scale_window", "1.5x").loc_err_median_px) px에서 #fmt(cp("refine", "1.5x").loc_err_median_px) px로 줄이고 정밀도도 올렸다(#fmt(st("scale_window").mean_precision) → #fmt(st("refine").mean_precision)). 하지만 수렴하지 않는 점을 버려 정답 합이 #(st("scale_window").total_correct) → #(st("refine").total_correct)로 줄어, 정답 수를 우선한 채택 규칙에서 탈락했다. 에지 제거(edge_ratio, 4.1절)도 정밀도는 가장 높았지만(#fmt(st("edge_ratio").mean_precision)) 정답 합이 절반 이하로 줄었다. 가우시안 가중치(gaussian_weight)는 정답 수와 정밀도가 모두 떨어졌다.
+*채택하지 않은 개선.* 서브픽셀 보정(refine, 4절)은 위치 오차 중앙값을 #(fmt(cp("scale_window", "1.5x").loc_err_median_px)) px에서 #(fmt(cp("refine", "1.5x").loc_err_median_px)) px로 줄이고 정밀도도 올렸다(#(fmt(st("scale_window").mean_precision)) → #(fmt(st("refine").mean_precision))). 하지만 수렴하지 않는 점을 버려 정답 합이 #(st("scale_window").total_correct) → #(st("refine").total_correct)로 줄어, 정답 수를 우선한 채택 규칙에서 탈락했다. 에지 제거(edge_ratio, 4.1절)도 정밀도는 가장 높았지만(#(fmt(st("edge_ratio").mean_precision))) 정답 합이 절반 이하로 줄었다. 가우시안 가중치(gaussian_weight)는 정답 수와 정밀도가 모두 떨어졌다.
 
-*클리핑 (clip, 6.1절; 예측 3).* 정답 합 #(st("clip").total_correct - st("trilinear").total_correct)개 증가, 정밀도 평균 #fmt(st("clip").mean_precision - st("trilinear").mean_precision)로 사실상 효과가 없었다. 규칙상으로는 채택됐지만 3×에서는 정밀도가 #fmt(cp("trilinear", "3.0x").precision) → #fmt(cp("clip", "3.0x").precision)로 오히려 떨어졌다. 사본에는 조명 변화가 없으니 예상대로다.
+*클리핑 (clip, 6.1절; 예측 3).* 정답 합 #(st("clip").total_correct - st("trilinear").total_correct)개 증가, 정밀도 평균 #(fmt(st("clip").mean_precision - st("trilinear").mean_precision))로 사실상 효과가 없었다. 규칙상으로는 채택됐지만 3×에서는 정밀도가 #(fmt(cp("trilinear", "3.0x").precision)) → #(fmt(cp("clip", "3.0x").precision))로 오히려 떨어졌다. 사본에는 조명 변화가 없으니 예상대로다.
 
-*하나씩 빼기.* 기여가 가장 큰 것은 scale_window(#(ab("scale_window").total_correct - st("clip").total_correct))와 multi_orientation(#(ab("multi_orientation").total_correct - st("clip").total_correct))이다. trilinear를 빼면 정답은 #(ab("trilinear").total_correct - st("clip").total_correct)개 줄지만 정밀도는 #fmt(st("clip").mean_precision) → #fmt(ab("trilinear").mean_precision)로 오른다. 경계 근처 값을 이웃 bin에 나눠 담으면 같은 점의 디스크립터는 가까워지지만, 서로 다른 점의 디스크립터도 함께 가까워지는 trade-off로 보인다.
+*하나씩 빼기.* 기여가 가장 큰 것은 scale_window(#(ab("scale_window").total_correct - st("clip").total_correct))와 multi_orientation(#(ab("multi_orientation").total_correct - st("clip").total_correct))이다. trilinear를 빼면 정답은 #(ab("trilinear").total_correct - st("clip").total_correct)개 줄지만 정밀도는 #(fmt(st("clip").mean_precision)) → #(fmt(ab("trilinear").mean_precision))로 오른다. 경계 근처 값을 이웃 bin에 나눠 담으면 같은 점의 디스크립터는 가까워지지만, 서로 다른 점의 디스크립터도 함께 가까워지는 trade-off로 보인다.
 ]
 
 == E2 비율 검사
@@ -100,9 +100,18 @@
   + 검사를 끄면 무조건 매칭된다(부정확)
   + 비율에 비해서 크게 달라지지 않고 0.7정도면 좋음
 ]
-#exp-table("E2", [비율별 매칭 수, inlier 비율, 필요 RANSAC 반복 수.])
-#exp-figure("E2", "fig_ratio.png", [비율별 매칭 시각화(초록: inlier, 빨강: outlier).])
-#todo[해석.]
+#exp-table("E2", [비율별 13쌍 합계. $w$ = 정답 매칭 / 매칭(정답 판정은 기준 호모그래피 3 px 이내), $N$ 이론 = $log(1-0.99) slash log(1-w^4)$, 실제 반복 = 적응형 RANSAC(신뢰도 0.99)이 멈춘 횟수, 재투영 오차는 체크포인트 기준(px).], size: 7.5pt)
+#exp-figure("E2", "fig_ratio.png", [가장 약한 쌍(6-7, 커튼과 벽)에서 비율별 매칭(초록: 정답, 빨강: 오답, 최대 250개 표시).])
+#let e2 = stats("E2")
+#let e2r(k) = e2.table.rows.find(r => r.at(0) == k)
+#todo[아래 해석은 Claude 초안. 본인 말로 검토, 수정 후 이 상자 삭제.]
+#if e2 != none [
+*예측 1 (엄격할수록 다 적어진다): 대부분 적중, $w$는 반대.* 비율을 0.9 → 0.75 → 0.6으로 엄격하게 하면 매칭 수(#(e2r("0.9").at(1)) → #(e2r("0.75").at(1)) → #(e2r("0.6").at(1))), 정답 수, 필요 반복 수가 모두 줄었다. 하지만 오답이 정답보다 빨리 줄어 $w$는 #(fmt(e2r("0.9").at(3))) → #(fmt(e2r("0.75").at(3))) → #(fmt(e2r("0.6").at(3)))로 올랐다. 반복 수가 준 것도 이 $w$ 상승 때문이다. $N$은 $w^4$에 의존하므로 $w$가 조금만 올라도 크게 줄어든다.
+
+*예측 2 (끄면 부정확): 매칭은 부정확, 결과는 아님.* 검사를 끄면 모든 점이 매칭되어 $w$가 #(fmt(e2r("끔").at(3))) (최저 쌍 #(fmt(e2r("끔").at(4))))로 떨어지고, 최저 쌍에 필요한 반복이 이론상 #(e2r("끔").at(6))회, 실제로 #(e2r("끔").at(8))회였다. 기본 설정 500회에 거의 닿는다. 그런데도 최종 재투영 오차는 가장 작았다(#(fmt(e2r("끔").at(9))) px). RANSAC이 충분히 반복하면 오답은 걸러지고, 비율 검사가 버렸던 애매하지만 맞는 매칭(정답 #(e2r("끔").at(2))개로 가장 많음)이 재추정에 쓰이기 때문이다. 비율 검사의 이득은 정확도보다 *계산량*에 있다.
+
+*예측 3 (크게 다르지 않음): 적중.* 재투영 오차 중앙값은 모든 비율에서 #(fmt(e2r("끔").at(9)))–#(fmt(e2r("0.75").at(9))) px로, 체크포인트 자체 정확도(약 1 px)와 구별하기 어려운 차이다. 0.6–0.75는 반복 수를 10분의 1 수준으로 줄이면서 정확도는 유지한다. 이후 실험은 0.75를 쓴다.
+]
 
 == E3 호모그래피 추정
 #prediction(date: none)[#todo[실행 전에 작성.]]

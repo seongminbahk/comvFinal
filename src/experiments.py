@@ -28,7 +28,7 @@ EXPERIMENTS = {}
 # E1a/E1b: the frame used for the synthetic copies (the reference frame of the panorama:
 # curtain, clothes and the edge of the desk, neither the most nor the least textured)
 TEST_FRAME = 7
-GT_TOL = 3.0          # px: a match agrees with the check-point homography (check points are ~1 px)
+GT_TOL = 3.0          # px: a match agrees with the reference homography of its pair
 
 
 def experiment(name):
@@ -53,6 +53,16 @@ def checkpoint_homographies(set_id=1):
     of the five hand-marked check points of each pair (frame i -> i+1)."""
     cp = load_checkpoints(config.checkpoints_path(set_id))
     return {f"{i}-{j}": dlt(v[:, :2], v[:, 2:], normalize=True) for (i, j), v in cp.items()}
+
+
+def reference_homographies(grays):
+    """Ground truth for adjacent pairs: OpenCV SIFT + ratio 0.75 + RANSAC (3 px), used only as an
+    independent cross-check of our matcher (allowed by the assignment). It agrees with the
+    hand-marked check points to a median of ~0.9 px (tools/check_checkpoints.py) and, unlike a
+    homography fitted to the five check points, it is supported by matches over the whole frame."""
+    from tools.check_checkpoints import reference_homography
+    g8 = [to_uint8(g) for g in grays]
+    return {f"{i}-{i + 1}": reference_homography(g8[i], g8[i + 1])[0] for i in range(len(g8) - 1)}
 
 
 def correct_by_homography(xa, xb, m, H, tol=GT_TOL):
@@ -116,15 +126,15 @@ def e1a_detector():
     """Harris (fixed scale) vs SIFT detector, both with the lecture SIFT descriptor (BASELINE):
     correct matches on adjacent frames and on 1.5x/2x/3x downscaled copies (tools/test_pairs.py).
 
-    Adjacent pairs: a match is correct when it agrees within GT_TOL px with the homography fitted to
-    the hand-marked check points. Downscaled copies: test_pairs.correct_matches (2 px, exact T)."""
+    Adjacent pairs: a match is correct when it agrees within GT_TOL px with the reference homography
+    (reference_homographies). Downscaled copies: test_pairs.correct_matches (2 px, exact T)."""
     from tools.test_pairs import FACTORS, correct_matches, downscaled_copy
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     _, grays = load_frames(config.frames_dir(1))
-    gt = checkpoint_homographies()
+    gt = reference_homographies(grays)
     stats = {"descriptor": "BASELINE", "ratio": config.RATIO, "gt_tol_px": GT_TOL,
              "test_frame": TEST_FRAME, "harris": config.HARRIS, "sift": config.SIFT,
              "adjacent": {}, "downscaled": {}}
@@ -272,7 +282,7 @@ def e1b_sift_improvements():
     from dataclasses import asdict
 
     _, grays = load_frames(config.frames_dir(1))
-    gt = checkpoint_homographies()
+    gt = reference_homographies(grays)
     gray = grays[TEST_FRAME]
     copies = e1b_copies(gray)
     labels = [c[0] for c in copies]
@@ -341,10 +351,92 @@ def e1b_sift_improvements():
     print("final:", stats["final"])
 
 
+E2_RATIOS = (None, 0.6, 0.75, 0.9)
+E2_PAIR_SHOWN = 6                      # pair 6-7: curtain and wall, the weakest pair of Set 1
+ADAPTIVE_CAP = 5000
+
+
+def final_features(grays):
+    from .describe import FINAL
+    return [sift_describe(g, sift_detect(g, **config.SIFT), FINAL) for g in grays]
+
+
+def draw_matches(ax, img_a, img_b, xa, xb, m, ok, max_lines=250, seed=0):
+    """Side-by-side frames with match lines: green = correct, red = wrong."""
+    from matplotlib.collections import LineCollection
+    w = img_a.shape[1]
+    ax.imshow(np.hstack([img_a, img_b])[:, :, ::-1])
+    idx = np.arange(len(m))
+    if len(idx) > max_lines:
+        idx = np.random.default_rng(seed).choice(idx, max_lines, replace=False)
+    for good, col in ((False, "red"), (True, "lime")):
+        sel = idx[ok[idx] == good]
+        seg = [[xa[m[k, 0]], xb[m[k, 1]] + [w, 0]] for k in sel]
+        ax.add_collection(LineCollection(seg, colors=col, linewidths=0.5, alpha=0.8))
+    ax.set_axis_off()
+
+
 @experiment("E2")
 def e2_ratio():
-    """ratio off / 0.6 / 0.75 / 0.9: matches, inlier ratio, RANSAC iterations needed."""
-    raise NotImplementedError
+    """ratio off / 0.6 / 0.75 / 0.9: matches, inlier ratio, RANSAC iterations needed.
+
+    On the 13 adjacent pairs (SIFT + FINAL descriptor). w is measured against the reference
+    homography (independent of our RANSAC); N = log(1-0.99)/log(1-w^4) is the theory, and adaptive
+    RANSAC (confidence 0.99, cap ADAPTIVE_CAP) gives the iterations actually run. The resulting H is
+    scored on the check points to see whether the ratio matters for the final accuracy."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from .homography import iterations_needed, ransac, reprojection_error
+
+    colors, grays = load_frames(config.frames_dir(1))
+    gt = reference_homographies(grays)
+    cps = load_checkpoints(config.checkpoints_path(1))
+    F = final_features(grays)
+    stats = {"descriptor": "FINAL", "tau": config.RANSAC["tau"], "confidence": 0.99,
+             "adaptive_cap": ADAPTIVE_CAP, "ratios": {}}
+    for ratio in E2_RATIOS:
+        rows = []
+        for i in range(len(grays) - 1):
+            (xa, da), (xb, db) = F[i], F[i + 1]
+            m = match_ratio(da, db, ratio)
+            ok = correct_by_homography(xa, xb, m, gt[f"{i}-{i + 1}"])
+            w = float(ok.mean()) if len(ok) else 0.0
+            r = ransac(xa[m[:, 0]], xb[m[:, 1]], n_iter=ADAPTIVE_CAP, tau=config.RANSAC["tau"],
+                       seed=config.SEED + i, adaptive=True, confidence=0.99)
+            rows.append({"pair": f"{i}-{i + 1}", "matches": len(m), "correct": int(ok.sum()), "w": w,
+                         "n_theory": iterations_needed(w, 0.99), "n_run": r.n_iter,
+                         "ransac_inliers": int(r.inliers.sum()),
+                         "reproj_px": reprojection_error(r.H, cps[(i, i + 1)])})
+        stats["ratios"]["off" if ratio is None else str(ratio)] = rows
+
+    cols = ["비율", "매칭 합", "정답 합", "w (전체)", "w (최저 쌍)", "N 이론 (중앙값)", "N 이론 (최대)",
+            "실제 반복 (중앙값)", "실제 반복 (최대)", "재투영 오차 중앙값", "재투영 오차 최대"]
+    trows = []
+    for key, rows in stats["ratios"].items():
+        mt, ct = sum(r["matches"] for r in rows), sum(r["correct"] for r in rows)
+        nth = [min(r["n_theory"], 1e9) for r in rows]
+        trows.append(["끔" if key == "off" else key, mt, ct, ct / mt if mt else 0.0, min(r["w"] for r in rows),
+                      int(round(np.median(nth))), int(round(max(nth))),
+                      int(np.median([r["n_run"] for r in rows])), max(r["n_run"] for r in rows),
+                      float(np.median([r["reproj_px"] for r in rows])), max(r["reproj_px"] for r in rows)])
+    stats["table"] = {"columns": cols, "rows": trows}
+
+    i = E2_PAIR_SHOWN
+    (xa, da), (xb, db) = F[i], F[i + 1]
+    fig, axes = plt.subplots(2, 2, figsize=(12, 3.9))
+    for ax, ratio in zip(axes.ravel(), E2_RATIOS):
+        m = match_ratio(da, db, ratio)
+        ok = correct_by_homography(xa, xb, m, gt[f"{i}-{i + 1}"])
+        draw_matches(ax, colors[i], colors[i + 1], xa, xb, m, ok)
+        ax.set_title(f"ratio {'off' if ratio is None else ratio}: {len(m)} matches, "
+                     f"{ok.sum()} correct (w = {ok.mean():.2f})", fontsize=9)
+    fig.tight_layout()
+    d = out_dir("E2")
+    fig.savefig(d / "fig_ratio.png", dpi=170)
+    save_stats(d / "stats.json", stats)
+    for r in trows:
+        print(r)
 
 
 @experiment("E3")
