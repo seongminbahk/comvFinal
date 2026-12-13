@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mark check points by hand for each adjacent pair of extracted frames.
 
-  python tools/pick_checkpoints.py data/set1/every15                 # -> data/set1/checkpoints.json
-  python tools/pick_checkpoints.py data/set1/every15 --pairs 3-4     # redo one pair
+  python tools/pick_checkpoints.py data/set1/every30                 # -> data/set1/checkpoints.json
+  python tools/pick_checkpoints.py data/set1/every30 --pairs 3-4     # redo one pair
 
 The two frames are shown side by side. Click a point in the LEFT frame, then the same physical
 spot in the RIGHT frame; repeat until there are --n pairs of points (default 5), spread over the

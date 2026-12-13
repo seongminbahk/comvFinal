@@ -12,7 +12,7 @@ CACHE = ROOT / ".cache"
 
 # Main extraction of Set 1: frames saved by `tools/extract_frames.py --every MAIN_EVERY`.
 # The check points (checkpoints.json) are keyed by the frame numbers of THIS extraction.
-MAIN_EVERY = 15
+MAIN_EVERY = 30
 E7_INTERVALS = (5, 15, 30, 60)
 
 

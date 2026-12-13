@@ -20,18 +20,18 @@ Original videos: <cloud-storage link> (too large for GitHub)
 
 ```bash
 # Set 1 — main input (check points are marked on this extraction)
-python tools/extract_frames.py set1.mp4 --every 15 -o data/set1/every15
+python tools/extract_frames.py data/set1/IMG_8174.MOV --every 30 -o data/set1/every30
 # Set 1 — other intervals for E7 (each in its own folder: a run clears its output folder)
-for n in 05 30 60; do python tools/extract_frames.py set1.mp4 --every $((10#$n)) -o data/set1/every$n; done
+for n in 05 15 60; do python tools/extract_frames.py data/set1/IMG_8174.MOV --every $((10#$n)) -o data/set1/every$n; done
 # Set 2 — walking sideways
-python tools/extract_frames.py set2.mp4 --set 2 -o data/set2/frames
+python tools/extract_frames.py data/set2/IMG_8175.MOV --set 2 -o data/set2/frames
 # Check points, marked by hand on the main extraction
-python tools/pick_checkpoints.py data/set1/every15          # -> data/set1/checkpoints.json
+python tools/pick_checkpoints.py data/set1/every30          # -> data/set1/checkpoints.json
 ```
 
 ```
-data/set1/every15/   frame_*.jpg, manifest.csv, summary.json
-data/set1/every05|30|60/
+data/set1/every30/   frame_*.jpg, manifest.csv, summary.json   (main)
+data/set1/every05|15|60/
 data/set1/checkpoints.json   {"0-1": [[x, y, x', y'], ...], ...}
 data/set2/frames/
 ```
