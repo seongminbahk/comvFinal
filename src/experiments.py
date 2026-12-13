@@ -439,10 +439,87 @@ def e2_ratio():
         print(r)
 
 
+E3_SEEDS = 10
+E3_CONDITIONS = [("4점, 정규화 없음", False, False), ("4점, 정규화", False, True),
+                 ("재추정, 정규화 없음", True, False), ("재추정, 정규화", True, True)]
+
+
 @experiment("E3")
 def e3_homography():
-    """4-point model vs refit on inliers, x with/without normalisation: check-point reprojection error."""
-    raise NotImplementedError
+    """4-point model vs refit on inliers, x with/without normalisation: check-point reprojection error.
+
+    For each of E3_SEEDS seeds and each adjacent pair, the four conditions share the seed, so they
+    draw the same random samples. Error of a pair = mean distance of its five check points,
+    averaged over seeds. Diagnostic: condition number of A for the 4-point sample and for the inlier
+    set, raw and normalised."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from .homography import build_A, normalize_points, ransac, reprojection_error
+
+    _, grays = load_frames(config.frames_dir(1))
+    cps = load_checkpoints(config.checkpoints_path(1))
+    F = final_features(grays)
+    n_pairs = len(grays) - 1
+    err = np.zeros((len(E3_CONDITIONS), E3_SEEDS, n_pairs))
+    cond = {"sample_raw": [], "sample_norm": [], "inliers_raw": [], "inliers_norm": []}
+    n_inl = np.zeros((E3_SEEDS, n_pairs), int)
+
+    def cond_of(src, dst, norm):
+        if norm:
+            src, _ = normalize_points(src); dst, _ = normalize_points(dst)
+        return float(np.linalg.cond(build_A(src, dst)))
+
+    for i in range(n_pairs):
+        (xa, da), (xb, db) = F[i], F[i + 1]
+        m = match_ratio(da, db, config.RATIO)
+        src, dst = xa[m[:, 0]], xb[m[:, 1]]
+        for sd in range(E3_SEEDS):
+            seed = 1000 * sd + i
+            for c, (_, refit, norm) in enumerate(E3_CONDITIONS):
+                r = ransac(src, dst, n_iter=config.RANSAC["n_iter"], tau=config.RANSAC["tau"],
+                           refit=refit, normalize=norm, seed=seed)
+                err[c, sd, i] = reprojection_error(r.H, cps[(i, i + 1)])
+                if refit and norm:
+                    n_inl[sd, i] = r.inliers.sum()
+                    s4 = r.best_sample
+                    cond["sample_raw"].append(cond_of(src[s4], dst[s4], False))
+                    cond["sample_norm"].append(cond_of(src[s4], dst[s4], True))
+                    inl = r.inliers
+                    cond["inliers_raw"].append(cond_of(src[inl], dst[inl], False))
+                    cond["inliers_norm"].append(cond_of(src[inl], dst[inl], True))
+    per_pair = err.mean(1)                                    # (conditions, pairs)
+    stats = {"seeds": E3_SEEDS, "ratio": config.RATIO, "n_iter": config.RANSAC["n_iter"], "tau": config.RANSAC["tau"],
+             "per_pair": {name: per_pair[c].tolist() for c, (name, _, _) in enumerate(E3_CONDITIONS)},
+             "seed_std_px": {name: float(err[c].std(0).mean()) for c, (name, _, _) in enumerate(E3_CONDITIONS)},
+             "cond_median": {k: float(np.median(v)) for k, v in cond.items()},
+             "inliers_median": int(np.median(n_inl))}
+    cond_col = {(False, False): cond["sample_raw"], (False, True): cond["sample_norm"],
+                (True, False): cond["inliers_raw"], (True, True): cond["inliers_norm"]}
+    rows = []
+    for c, (name, refit, norm) in enumerate(E3_CONDITIONS):
+        pp = per_pair[c]
+        worst = int(np.argmax(pp))
+        rows.append([name, float(np.median(pp)), float(pp.mean()), float(pp.max()), f"{worst}-{worst + 1}",
+                     stats["seed_std_px"][name], f"{np.median(cond_col[(refit, norm)]):.1e}"])
+    stats["table"] = {"columns": ["조건", "오차 중앙값", "오차 평균", "오차 최대", "최대 쌍", "시드 간 표준편차",
+                                  "cond(A) 중앙값"], "rows": rows}
+
+    fig, ax = plt.subplots(figsize=(9, 3.0))
+    xs = np.arange(n_pairs)
+    for c, (name, _, _), mk in zip(range(4), E3_CONDITIONS, ("s--", "o--", "s-", "o-")):
+        label = {"4점, 정규화 없음": "4-pt, raw", "4점, 정규화": "4-pt, normalised",
+                 "재추정, 정규화 없음": "refit, raw", "재추정, 정규화": "refit, normalised"}[name]
+        ax.plot(xs, per_pair[c], mk, label=label, ms=4)
+    ax.set_xticks(xs, [f"{i}-{i + 1}" for i in xs], fontsize=8)
+    ax.set_yscale("log"); ax.set_ylabel("check-point error (px, log)"); ax.grid(alpha=0.3, which="both"); ax.legend(fontsize=8, ncol=4)
+    fig.tight_layout()
+    d = out_dir("E3")
+    fig.savefig(d / "fig_reproj.png", dpi=200)
+    save_stats(d / "stats.json", stats)
+    for r in rows:
+        print(r)
+    print("cond median:", stats["cond_median"], "inliers median:", stats["inliers_median"])
 
 
 @experiment("E4")
