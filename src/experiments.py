@@ -13,9 +13,22 @@ What the report reads (report/build.py -> report/generated/data.json):
                              E9 fig_parallax.png
 Other keys of stats.json are kept as the raw statistics of the experiment.
 """
+import numpy as np
+
+from . import config
 from .config import RESULTS
+from .describe import BASELINE, sift_describe
+from .detect import harris, sift_detect
+from .homography import apply_homography, dlt
+from .io_utils import load_checkpoints, load_frames, save_stats
+from .match import match_ratio
 
 EXPERIMENTS = {}
+
+# E1a/E1b: the frame used for the synthetic copies (the reference frame of the panorama:
+# curtain, clothes and the edge of the desk, neither the most nor the least textured)
+TEST_FRAME = 7
+GT_TOL = 3.0          # px: a match agrees with the check-point homography (check points are ~1 px)
 
 
 def experiment(name):
@@ -31,11 +44,108 @@ def out_dir(name):
     return d
 
 
+def to_uint8(gray):
+    return np.clip(np.round(gray * 255), 0, 255).astype(np.uint8)
+
+
+def checkpoint_homographies(set_id=1):
+    """Ground truth for adjacent pairs that does not depend on the matcher: the normalised DLT
+    of the five hand-marked check points of each pair (frame i -> i+1)."""
+    cp = load_checkpoints(config.checkpoints_path(set_id))
+    return {f"{i}-{j}": dlt(v[:, :2], v[:, 2:], normalize=True) for (i, j), v in cp.items()}
+
+
+def correct_by_homography(xa, xb, m, H, tol=GT_TOL):
+    if len(m) == 0:
+        return np.zeros(0, bool)
+    return np.linalg.norm(apply_homography(H, xa[m[:, 0]]) - xb[m[:, 1]], axis=1) < tol
+
+
+def features(gray, detector, opts=BASELINE, **det_kwargs):
+    kps = harris(gray, **{**config.HARRIS, **det_kwargs}) if detector == "harris" \
+        else sift_detect(gray, **{**config.SIFT, **det_kwargs})
+    return sift_describe(gray, kps, opts)
+
+
+def score(fa, fb, H, ratio=config.RATIO, tol=GT_TOL):
+    """(key-points a, key-points b, matches, correct, precision)."""
+    (xa, da), (xb, db) = fa, fb
+    m = match_ratio(da, db, ratio)
+    ok = correct_by_homography(xa, xb, m, H, tol)
+    return len(xa), len(xb), len(m), int(ok.sum()), float(ok.mean()) if len(ok) else 0.0
+
+
 @experiment("E1a")
 def e1a_detector():
-    """Harris (fixed scale) vs SIFT detector, both with the SIFT descriptor:
-    correct matches on adjacent frames and on 1.5x/2x/3x downscaled copies (tools/test_pairs.py)."""
-    raise NotImplementedError
+    """Harris (fixed scale) vs SIFT detector, both with the lecture SIFT descriptor (BASELINE):
+    correct matches on adjacent frames and on 1.5x/2x/3x downscaled copies (tools/test_pairs.py).
+
+    Adjacent pairs: a match is correct when it agrees within GT_TOL px with the homography fitted to
+    the hand-marked check points. Downscaled copies: test_pairs.correct_matches (2 px, exact T)."""
+    from tools.test_pairs import FACTORS, correct_matches, downscaled_copy
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    _, grays = load_frames(config.frames_dir(1))
+    gt = checkpoint_homographies()
+    stats = {"descriptor": "BASELINE", "ratio": config.RATIO, "gt_tol_px": GT_TOL,
+             "test_frame": TEST_FRAME, "harris": config.HARRIS, "sift": config.SIFT,
+             "adjacent": {}, "downscaled": {}}
+    for det in ("harris", "sift"):
+        F = [features(g, det) for g in grays]
+        per_pair = []
+        for i in range(len(grays) - 1):
+            na, nb, nm, nc, pr = score(F[i], F[i + 1], gt[f"{i}-{i + 1}"])
+            per_pair.append({"pair": f"{i}-{i + 1}", "kp": [na, nb], "matches": nm, "correct": nc, "precision": pr})
+        stats["adjacent"][det] = per_pair
+
+        g = grays[TEST_FRAME]
+        xa, da = F[TEST_FRAME]
+        rows = []
+        for f in FACTORS:
+            small, T = downscaled_copy(to_uint8(g), f)
+            xb, db = features(small.astype(np.float64) / 255.0, det)
+            m = match_ratio(da, db, config.RATIO)
+            ok = correct_matches(xa, xb, m, T)
+            rows.append({"factor": f, "kp": [len(xa), len(xb)], "matches": len(m),
+                         "correct": int(ok.sum()), "precision": float(ok.mean()) if len(ok) else 0.0})
+        stats["downscaled"][det] = rows
+
+    def adj_total(det):
+        pp = stats["adjacent"][det]
+        c, m = sum(p["correct"] for p in pp), sum(p["matches"] for p in pp)
+        return c, (c / m if m else 0.0), int(np.median([p["kp"][0] for p in pp]))
+
+    cols = ["검출기", "키포인트(중앙값)", "인접 쌍 정답 (합)", "정밀도"] + \
+           [x for f in FACTORS for x in (f"{f}× 정답", f"{f}× 정밀도")]
+    table_rows = []
+    for det, name in (("harris", "Harris"), ("sift", "SIFT")):
+        c, p, kp = adj_total(det)
+        row = [name, kp, c, p]
+        for r in stats["downscaled"][det]:
+            row += [r["correct"], r["precision"]]
+        table_rows.append(row)
+    stats["table"] = {"columns": cols, "rows": table_rows}
+
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.2))
+    xs = [1.0] + list(FACTORS)
+    for det, name, mk in (("harris", "Harris", "s-"), ("sift", "SIFT", "o-")):
+        pp = stats["adjacent"][det]
+        adj_c = np.median([p["correct"] for p in pp])
+        adj_p = np.median([p["precision"] for p in pp])
+        ds = stats["downscaled"][det]
+        axes[0].plot(xs, [adj_c] + [r["correct"] for r in ds], mk, label=name)
+        axes[1].plot(xs, [adj_p] + [r["precision"] for r in ds], mk, label=name)
+    for ax, yl in zip(axes, ("correct matches", "precision")):
+        ax.set_xticks(xs, ["adjacent\n(median)", "1.5x", "2x", "3x"])
+        ax.set_ylabel(yl); ax.grid(alpha=0.3); ax.legend()
+    axes[1].set_ylim(0, 1)
+    fig.tight_layout()
+    d = out_dir("E1a")
+    fig.savefig(d / "fig_scale.png", dpi=200)
+    save_stats(d / "stats.json", stats)
+    print(stats["table"])
 
 
 @experiment("E1b")
