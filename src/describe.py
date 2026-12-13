@@ -30,7 +30,11 @@ class DescriptorOptions:
 
 
 BASELINE = DescriptorOptions()
-FINAL = DescriptorOptions()            # fill in after E1b
+# Chosen by E1b (results/E1b/stats.json "final"): the improvements that raised the total of correct
+# matches without lowering mean precision by more than 0.02. refine, edge_ratio and gaussian_weight
+# were rejected by that rule; see the report for the trade-offs.
+FINAL = DescriptorOptions(scale_window=True, multi_orientation=True, orientation_interp=True,
+                          trilinear=True, clip=0.2)
 
 
 def with_option(opts: DescriptorOptions, **changes) -> DescriptorOptions:
@@ -164,18 +168,21 @@ def _groups(gray, kps, opts):
     return out
 
 
-def sift_describe(gray: np.ndarray, kps: Keypoints, opts: DescriptorOptions = BASELINE
-                  ) -> tuple[np.ndarray, np.ndarray]:
-    """(xy (M, 2), descriptors (M, 128) float32 of unit length).
+def sift_describe(gray: np.ndarray, kps: Keypoints, opts: DescriptorOptions = BASELINE,
+                  return_theta: bool = False):
+    """(xy (M, 2), descriptors (M, 128) float32 of unit length) [, orientations (M,) in radians].
 
     M may differ from len(kps): points too close to the border are dropped and
     multi_orientation may add points. xy is returned so that matches index into it.
     """
-    xy_all, d_all = [], []
+    xy_all, d_all, th_all = [], [], []
     for sel, ix, iy, xo, yo, step, so in _groups(gray, kps, opts):
         pi, th = _orientations(ix, iy, xo, yo, step, so, opts)
         d_all.append(_descriptors(ix, iy, xo[pi], yo[pi], step[pi], th, opts))
         xy_all.append(kps.xy[sel[pi]])
+        th_all.append(th)
     if not xy_all:
-        return np.zeros((0, 2)), np.zeros((0, 128), np.float32)
-    return np.concatenate(xy_all), np.concatenate(d_all).astype(np.float32)
+        out = (np.zeros((0, 2)), np.zeros((0, 128), np.float32))
+        return out + (np.zeros(0),) if return_theta else out
+    out = (np.concatenate(xy_all), np.concatenate(d_all).astype(np.float32))
+    return out + (np.concatenate(th_all),) if return_theta else out

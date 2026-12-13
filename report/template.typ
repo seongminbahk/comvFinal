@@ -58,26 +58,34 @@
 
 #let fmt(v, digits: 2) = {
   if v == none { "–" }
-  else if type(v) == float { str(calc.round(v, digits: digits)) }
+  else if type(v) == float {
+    // fixed number of decimals: 0.7 -> "0.70"
+    let s = str(calc.round(v, digits: digits))
+    if digits == 0 { s } else {
+      let parts = s.split(".")
+      let dec = if parts.len() > 1 { parts.at(1) } else { "" }
+      parts.at(0) + "." + dec + "0" * (digits - dec.len())
+    }
+  }
   else { str(v) }
 }
 
 #let stats(exp) = data.experiments.at(exp).stats
 
 // Table from results/<exp>/stats.json, key "table" (or `key`): {"columns": [...], "rows": [[...]]}.
-#let exp-table(exp, caption, key: "table", digits: 2, align-first: left) = {
+#let exp-table(exp, caption, key: "table", digits: 2, align-first: left, size: 8.5pt) = {
   let s = stats(exp)
   if s == none or key not in s {
     figure(placeholder([#exp 결과 없음: #raw("python run.py --exp " + exp) 실행 후 `report/build.py`], height: 1.6cm),
            caption: caption, kind: table)
   } else {
     let t = s.at(key)
-    figure(caption: caption, kind: table, table(
+    figure(caption: caption, kind: table, text(size: size, table(
       columns: t.columns.len(),
       align: (col, _) => if col == 0 { align-first } else { right },
       table.header(..t.columns.map(c => text(font: sans)[*#c*])),
       ..t.rows.flatten().map(v => [#fmt(v, digits: digits)]),
-    ))
+    )))
   }
 }
 

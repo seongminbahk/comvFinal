@@ -6,7 +6,7 @@ the `prediction` box of that experiment) and commit it: the commit date shows it
 
 What the report reads (report/build.py -> report/generated/data.json):
   results/<name>/stats.json  "table": {"columns": [...], "rows": [[...], ...]}  -> the main table
-                             E1b also "ablation" in the same form
+                             E1b also "ablation_table" in the same form
   results/<name>/<figure>    E1a fig_scale.png, E1b fig_ablation.png, E2 fig_ratio.png,
                              E3 fig_reproj.png, E4 fig_heatmap.png, E5 fig_holes.png,
                              E6 fig_bands.png, E7 fig_interval.png, E8 fig_reference.png,
@@ -187,11 +187,158 @@ def e1a_detector():
     print(stats["table"])
 
 
+# E1b: improvements in the order they are tried, each with the failure that motivates it.
+# ("det", key, value) goes to sift_detect, ("desc", key, value) to DescriptorOptions.
+E1B_STEPS = [
+    ("scale_window", "desc", True, "E1a: 1.5x/3x fail; window fixed at 16 px within an octave", "Lowe 2004, 6.1"),
+    ("refine", "det", True, "positions snap to the 2^o px grid of their octave", "Lowe 2004, 4"),
+    ("orientation_interp", "desc", True, "orientation quantised to 10-degree bins", "Lowe 2004, 5"),
+    ("multi_orientation", "desc", True, "ambiguous dominant orientation", "Lowe 2004, 5"),
+    ("gaussian_weight", "desc", True, "window corners change content under rotation", "Lowe 2004, 5 and 6.1"),
+    ("trilinear", "desc", True, "histograms jump at cell and angle-bin boundaries", "Lowe 2004, 6.1"),
+    ("edge_ratio", "det", 10.0, "E1a: edge-like key-points match with precision 0.45", "Lowe 2004, 4.1"),
+    ("clip", "desc", 0.2, "non-linear illumination (none in the synthetic copies)", "Lowe 2004, 6.1"),
+]
+ACCEPT_PRECISION_DROP = 0.02
+
+
+def e1b_copies(gray):
+    from tools.test_pairs import ANGLES, FACTORS, downscaled_copy, rotated_copy
+    g8 = to_uint8(gray)
+    out = [(f"{f}x", *downscaled_copy(g8, f)) for f in FACTORS]
+    out += [(f"{a}deg", *rotated_copy(g8, a)) for a in ANGLES]
+    return [(lab, img.astype(np.float64) / 255.0, T) for lab, img, T in out]
+
+
+def e1b_evaluate(gray, copies, grays, gt, det_kw, opts):
+    """Scores of one configuration on the six copies (+ adjacent real pairs and diagnostics)."""
+    from tools.test_pairs import correct_matches
+    kw = {**config.SIFT, **det_kw}
+    xa, da, ta = sift_describe(gray, sift_detect(gray, **kw), opts, return_theta=True)
+    res = {"copies": {}}
+    for lab, img, T in copies:
+        xb, db, tb = sift_describe(img, sift_detect(img, **kw), opts, return_theta=True)
+        m = match_ratio(da, db, config.RATIO)
+        ok = correct_matches(xa, xb, m, T)
+        # diagnostics on repeated detections (paired by position only, not by descriptor)
+        proj = apply_homography(T, xa)
+        d2 = ((proj[:, None] - xb[None]) ** 2).sum(-1) if len(xb) else np.zeros((len(xa), 0))
+        nn = d2.argmin(1) if len(xb) else np.zeros(0, int)
+        near = np.sqrt(d2[np.arange(len(xa)), nn]) if len(xb) else np.zeros(0)
+        rep = near < 1.5
+        rot = np.arctan2(T[1, 0], T[0, 0])
+        dth = np.angle(np.exp(1j * (tb[nn[rep]] - ta[rep] - rot))) if rep.any() else np.zeros(0)
+        res["copies"][lab] = {
+            "kp": [len(xa), len(xb)], "matches": len(m), "correct": int(ok.sum()),
+            "precision": float(ok.mean()) if len(ok) else 0.0,
+            "repeat_rate": float(rep.mean()) if len(rep) else 0.0,
+            "loc_err_median_px": float(np.median(near[near < 3])) if (near < 3).any() else None,
+            "orient_err_median_deg": float(np.degrees(np.median(np.abs(dth)))) if len(dth) else None,
+        }
+    c = [v["correct"] for v in res["copies"].values()]
+    pr = [v["precision"] for v in res["copies"].values()]
+    res["total_correct"], res["mean_precision"] = int(sum(c)), float(np.mean(pr))
+    F = [sift_describe(g, sift_detect(g, **kw), opts) for g in grays]
+    cc = mm = 0
+    for i in range(len(grays) - 1):
+        _, _, nm, nc, _ = score(F[i], F[i + 1], gt[f"{i}-{i + 1}"])
+        cc += nc; mm += nm
+    res["adjacent_correct"], res["adjacent_precision"] = cc, cc / mm if mm else 0.0
+    return res
+
+
+def _apply(det_kw, opts, step, on=True):
+    name, kind, value = step[0], step[1], step[2]
+    if kind == "det":
+        det_kw = {k: v for k, v in det_kw.items() if k != name}
+        if on:
+            det_kw[name] = value
+        return det_kw, opts
+    from .describe import with_option
+    off = None if name == "clip" else False
+    return det_kw, with_option(opts, **{name: value if on else off})
+
+
 @experiment("E1b")
 def e1b_sift_improvements():
     """Baseline descriptor -> add improvements one at a time -> remove each from the final.
-    Downscaled (1.5/2/3x) and rotated (15/30/90 deg) copies; correct matches and precision."""
-    raise NotImplementedError
+    Downscaled (1.5/2/3x) and rotated (15/30/90 deg) copies; correct matches and precision.
+
+    An improvement is kept when the total of correct matches over the six copies rises and the
+    mean precision does not fall by more than ACCEPT_PRECISION_DROP. Rejected ones are reported too."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from dataclasses import asdict
+
+    _, grays = load_frames(config.frames_dir(1))
+    gt = checkpoint_homographies()
+    gray = grays[TEST_FRAME]
+    copies = e1b_copies(gray)
+    labels = [c[0] for c in copies]
+
+    det_kw, opts = {}, BASELINE
+    cur = e1b_evaluate(gray, copies, grays, gt, det_kw, opts)
+    steps = [{"step": 0, "improvement": "baseline", "accepted": True, "motivation": "lecture version",
+              "source": "", "result": cur}]
+    print(f"baseline: total {cur['total_correct']}, mean precision {cur['mean_precision']:.3f}")
+    accepted = []
+    for k, step in enumerate(E1B_STEPS, 1):
+        cand_det, cand_opts = _apply(det_kw, opts, step)
+        res = e1b_evaluate(gray, copies, grays, gt, cand_det, cand_opts)
+        ok = (res["total_correct"] > cur["total_correct"]
+              and res["mean_precision"] >= cur["mean_precision"] - ACCEPT_PRECISION_DROP)
+        steps.append({"step": k, "improvement": step[0], "accepted": bool(ok), "motivation": step[3],
+                      "source": step[4], "result": res})
+        print(f"+{step[0]:18s}: total {res['total_correct']:5d}, mean precision {res['mean_precision']:.3f}, "
+              f"adjacent {res['adjacent_precision']:.3f} -> {'keep' if ok else 'reject'}")
+        if ok:
+            det_kw, opts, cur = cand_det, cand_opts, res
+            accepted.append(step)
+
+    final = cur
+    ablation = []
+    for step in accepted:
+        d, o = _apply(det_kw, opts, step, on=False)
+        res = e1b_evaluate(gray, copies, grays, gt, d, o)
+        ablation.append({"removed": step[0], "result": res})
+        print(f"-{step[0]:18s}: total {res['total_correct']:5d} ({res['total_correct'] - final['total_correct']:+d}), "
+              f"mean precision {res['mean_precision']:.3f}")
+
+    stats = {"test_frame": TEST_FRAME, "ratio": config.RATIO, "accept_precision_drop": ACCEPT_PRECISION_DROP,
+             "steps": steps, "ablation": ablation,
+             "final": {"detector": det_kw, "descriptor": asdict(opts)}}
+    cell = lambda r, lab: f"{r['copies'][lab]['correct']}/{r['copies'][lab]['precision']:.2f}".replace("/0.", "/.")
+    stats["table"] = {
+        "columns": ["단계", "추가한 개선"] + [l.replace("deg", "°").replace("x", "×") for l in labels]
+                   + ["정답 합", "정밀도 평균", "인접 정밀도", "채택"],
+        "rows": [[s["step"], s["improvement"]] + [cell(s["result"], l) for l in labels]
+                 + [s["result"]["total_correct"], s["result"]["mean_precision"],
+                    s["result"]["adjacent_precision"], "○" if s["accepted"] else "×"] for s in steps]}
+    stats["ablation_table"] = {
+        "columns": ["뺀 개선", "정답 합", "Δ", "정밀도 평균", "Δ", "인접 정밀도", "Δ"],
+        "rows": [["(최종)", final["total_correct"], 0, final["mean_precision"], 0.0, final["adjacent_precision"], 0.0]]
+                + [[a["removed"], a["result"]["total_correct"], a["result"]["total_correct"] - final["total_correct"],
+                    a["result"]["mean_precision"], a["result"]["mean_precision"] - final["mean_precision"],
+                    a["result"]["adjacent_precision"], a["result"]["adjacent_precision"] - final["adjacent_precision"]]
+                   for a in ablation]}
+
+    fig, ax = plt.subplots(1, 2, figsize=(10, 3.4))
+    names = [s["improvement"] if s["step"] == 0 else "+" + s["improvement"] for s in steps]
+    xs = np.arange(len(steps))
+    colors = ["tab:green" if s["accepted"] else "tab:gray" for s in steps]
+    ax[0].bar(xs, [s["result"]["total_correct"] for s in steps], color=colors)
+    ax[0].set_ylabel("correct matches (6 copies)")
+    ax[1].plot(xs, [s["result"]["mean_precision"] for s in steps], "o-", label="copies (mean)")
+    ax[1].plot(xs, [s["result"]["adjacent_precision"] for s in steps], "s--", label="adjacent pairs")
+    ax[1].set_ylabel("precision"); ax[1].set_ylim(0, 1); ax[1].legend()
+    for a in ax:
+        a.set_xticks(xs, names, rotation=40, ha="right", fontsize=8); a.grid(alpha=0.3)
+    fig.tight_layout()
+    d = out_dir("E1b")
+    fig.savefig(d / "fig_ablation.png", dpi=200)
+    save_stats(d / "stats.json", stats)
+    print("final:", stats["final"])
 
 
 @experiment("E2")

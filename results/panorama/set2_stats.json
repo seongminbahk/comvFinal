@@ -5,22 +5,22 @@
     {
       "pair": "0-1",
       "keypoints": [
-        628,
-        741
+        745,
+        881
       ],
-      "matches": 152,
-      "inliers": 49,
-      "inlier_ratio": 0.3223684210526316
+      "matches": 212,
+      "inliers": 119,
+      "inlier_ratio": 0.5613207547169812
     },
     {
       "pair": "1-2",
       "keypoints": [
-        741,
-        1164
+        881,
+        1376
       ],
-      "matches": 94,
-      "inliers": 33,
-      "inlier_ratio": 0.35106382978723405
+      "matches": 140,
+      "inliers": 86,
+      "inlier_ratio": 0.6142857142857143
     }
   ]
 }

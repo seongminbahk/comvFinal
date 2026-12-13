@@ -72,10 +72,27 @@
   + 회전(15°, 30°)을 가장 많이 개선할 항목: orientation_interp
   + clip은 효과 없을 것
 ]
-#exp-table("E1b", [강의 버전에서 개선을 하나씩 더할 때의 정답 매칭 수와 정밀도(축소, 회전 사본). 각 행의 동기가 된 실패를 함께 적는다.])
-#exp-table("E1b", [최종 버전에서 개선을 하나씩 뺄 때의 변화(ablation).], key: "ablation")
+#exp-table("E1b", [강의 버전에서 개선을 하나씩 더할 때 사본별 정답 수/정밀도, 합계와 평균, 실제 인접 쌍 정밀도. 채택 규칙: 정답 합이 늘고 정밀도 평균이 0.02 넘게 떨어지지 않을 것.], size: 7.5pt)
+#exp-table("E1b", [최종 버전에서 개선을 하나씩 뺄 때의 변화(ablation).], key: "ablation_table")
 #exp-figure("E1b", "fig_ablation.png", [개선 항목별 효과.], width: 80%)
-#todo[항목마다: 관찰한 실패 → 추가한 것 → 출처(예: @lowe2004 4절) → 전후 수치. 효과가 없었던 항목도 포함.]
+#let e1b = stats("E1b")
+#let st(name) = e1b.steps.find(s => s.improvement == name).result
+#let ab(name) = e1b.ablation.find(a => a.removed == name).result
+#let cp(name, lab) = st(name).copies.at(lab)
+#todo[아래 해석은 Claude 초안. 본인 말로 검토, 수정 후 이 상자 삭제.]
+#if e1b != none [
+*결과.* 강의 버전(정답 합 #(st("baseline").total_correct), 정밀도 평균 #fmt(st("baseline").mean_precision))에서 개선 8개를 차례로 시험해 #e1b.steps.filter(s => s.accepted and s.step > 0).len()개를 채택했다. 최종 버전은 정답 합 #(st("clip").total_correct), 정밀도 평균 #fmt(st("clip").mean_precision)이다. 실제 인접 13쌍의 정밀도도 #fmt(st("baseline").adjacent_precision)에서 #fmt(st("clip").adjacent_precision)로 올라, 합성 사본에서만 통하는 개선은 아니었다. 모든 출처는 @lowe2004 이다.
+
+*창 크기를 σ에 비례 (scale_window, 6.1절; 예측 1 적중).* E1a에서 본 실패(1.5×, 3× 붕괴)를 겨냥했다. 정답 수가 1.5×에서 #(cp("baseline", "1.5x").correct) → #(cp("scale_window", "1.5x").correct), 3×에서 #(cp("baseline", "3.0x").correct) → #(cp("scale_window", "3.0x").correct)로 늘었다. 창이 σ에 비례하면 사본의 점도 원본과 같은 장면 영역을 담는다. 2×는 오히려 #(cp("baseline", "2.0x").correct) → #(cp("scale_window", "2.0x").correct)로 줄었는데, 고정 16 px 창이 2×에서는 우연히 옥타브와 정확히 맞았기 때문이다.
+
+*주 방향 보간 (orientation_interp, 5절; 예측 2 부분 적중).* 진단해 보니 강의 버전의 주 방향 오차 중앙값은 15°에서 #fmt(cp("baseline", "15deg").orient_err_median_deg, digits: 1)°, 30°와 90°에서는 0°였다. 36-bin(10° 간격) 히스토그램에서 30°와 90°는 bin 경계에 맞아 양자화 오차가 상쇄되지만, 15°는 bin 반 칸만큼 어긋난다. 포물선 보간 후 15°의 오차는 #fmt(cp("orientation_interp", "15deg").orient_err_median_deg, digits: 1)°, 정답 수는 #(cp("scale_window", "15deg").correct) → #(cp("orientation_interp", "15deg").correct)로 늘었다. 30°에는 효과가 거의 없었다. 15°를 가장 많이 끌어올린 것은 오히려 다중 방향(#(cp("orientation_interp", "15deg").correct) → #(cp("multi_orientation", "15deg").correct))과 삼선형 보간(→ #(cp("trilinear", "15deg").correct))이었다.
+
+*채택하지 않은 개선.* 서브픽셀 보정(refine, 4절)은 위치 오차 중앙값을 #fmt(cp("scale_window", "1.5x").loc_err_median_px) px에서 #fmt(cp("refine", "1.5x").loc_err_median_px) px로 줄이고 정밀도도 올렸다(#fmt(st("scale_window").mean_precision) → #fmt(st("refine").mean_precision)). 하지만 수렴하지 않는 점을 버려 정답 합이 #(st("scale_window").total_correct) → #(st("refine").total_correct)로 줄어, 정답 수를 우선한 채택 규칙에서 탈락했다. 에지 제거(edge_ratio, 4.1절)도 정밀도는 가장 높았지만(#fmt(st("edge_ratio").mean_precision)) 정답 합이 절반 이하로 줄었다. 가우시안 가중치(gaussian_weight)는 정답 수와 정밀도가 모두 떨어졌다.
+
+*클리핑 (clip, 6.1절; 예측 3).* 정답 합 #(st("clip").total_correct - st("trilinear").total_correct)개 증가, 정밀도 평균 #fmt(st("clip").mean_precision - st("trilinear").mean_precision)로 사실상 효과가 없었다. 규칙상으로는 채택됐지만 3×에서는 정밀도가 #fmt(cp("trilinear", "3.0x").precision) → #fmt(cp("clip", "3.0x").precision)로 오히려 떨어졌다. 사본에는 조명 변화가 없으니 예상대로다.
+
+*하나씩 빼기.* 기여가 가장 큰 것은 scale_window(#(ab("scale_window").total_correct - st("clip").total_correct))와 multi_orientation(#(ab("multi_orientation").total_correct - st("clip").total_correct))이다. trilinear를 빼면 정답은 #(ab("trilinear").total_correct - st("clip").total_correct)개 줄지만 정밀도는 #fmt(st("clip").mean_precision) → #fmt(ab("trilinear").mean_precision)로 오른다. 경계 근처 값을 이웃 bin에 나눠 담으면 같은 점의 디스크립터는 가까워지지만, 서로 다른 점의 디스크립터도 함께 가까워지는 trade-off로 보인다.
+]
 
 == E2 비율 검사
 #prediction(date: none)[#todo[실행 전에 작성.]]
