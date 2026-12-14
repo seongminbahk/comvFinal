@@ -2,8 +2,8 @@
 
 #show: setup.with(
   title: "스마트폰 영상으로 만드는 파노라마: 단계별 선택의 비교",
-  author: "이름",
-  byline: [컴퓨터비전 텀 프로젝트 (2026-2) · 이름 / 학번 · #link("https://github.com/<user>/<repo>")[GitHub]],
+  author: "박성민",
+  byline: [컴퓨터비전 텀 프로젝트 (2026-2) · 박성민 (12224071) · #link("https://github.com/seongminbahk/comvFinal")[github.com/seongminbahk/comvFinal]],
 )
 
 // 쪽수 예산 (총 10쪽): 1장 0.5 · 2장 1 · 3장 5.5 · 4장 1.5 · 5장 0.5 · 6장 0.5 · 참고문헌 0.3
@@ -27,7 +27,7 @@
   ..row("경고", s => if s.warnings.len() == 0 [없음] else [#s.warnings.len()건]),
 ))
 
-#todo[휴대폰 기종, 렌즈(1× 메인), 손떨림 보정 ON/OFF, AE/AF 잠금 방법, 가정한 수평 화각(`--hfov`), 촬영 장소와 장면 특징을 한두 문장으로. Set 2의 1 m 이내 물체가 무엇인지.]
+iPhone 13 mini의 1× 메인 렌즈로 가로 방향 4K 30 fps 영상을 찍었다. 손떨림 보정은 기본 보정만 켜 두었고(향상된 보정은 끔), 촬영 전 화면을 길게 눌러 AE/AF를 잠가 프레임 사이 노출과 초점이 바뀌지 않게 했다. 프레임 점검에 쓴 수평 화각은 70°로 가정했다(`--hfov`). 장면은 방 벽면이다. Set 1은 제자리에서 몸을 돌려 찍었고, Set 2는 약 1 m를 옆으로 걸으며 찍었으며 카메라 1 m 안에 의자를 두었다.
 
 = 파이프라인 개요
 
@@ -291,6 +291,6 @@
   table.header([*날짜*], [*도구*], [*질문*], [*유지/수정과 이유*], [*발견한 오류*]),
   ..data.ai_use.map(r => (r.date, r.tool, r.asked, r.kept, r.error).map(md)).flatten(),
 ))
-#todo[AI 출력에서 직접 찾은 오류 최소 1건을 구체적으로(무엇이 틀렸고 어떻게 알았는지).]
+*직접 찾은 AI 오류.* E9 초안은 Set 2의 평행 이동을 "의도치 않은 손 움직임"으로 설명했지만, Set 2는 일부러 약 1 m 옆으로 걸으며 찍었다. 촬영 조건은 본인만 알기에 읽다가 바로 발견해 고쳤다.
 
 #bibliography("refs.yml", title: "참고문헌", style: "ieee")

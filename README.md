@@ -168,5 +168,5 @@ python report/build.py             # -> report/report.pdf; prints the page count
 |---|---|---|
 | Phone | iPhone 13 mini, main (1×) lens, landscape | same |
 | Resolution / fps | 3840×2160 / 30 | 3840×2160 / 30 |
-| Video stabilisation | | |
-| Exposure / focus lock | | |
+| Video stabilisation | standard on (enhanced off) | same |
+| Exposure / focus lock | AE/AF lock (long press) | same |
