@@ -34,8 +34,8 @@ Run every command below from the repository root with the virtual environment's 
 
 ## Data
 
-Original videos: **<cloud-storage link>**. Put them at `data/set1/IMG_8174.MOV` and
-`data/set2/IMG_8175.MOV`.
+Original videos are in the repository: `data/set1/IMG_8174.MOV` (42 MB) and
+`data/set2/IMG_8175.MOV` (36 MB). Other takes are kept locally for comparison only.
 
 | | Video | Content | `extract_frames.py` check |
 |---|---|---|---|

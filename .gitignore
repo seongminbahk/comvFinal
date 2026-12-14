@@ -15,3 +15,5 @@ data/**/video/
 Computer Vision - Term Project.pdf
 # report: data.json is rebuilt by report/build.py
 report/generated/
+!data/set1/IMG_8174.MOV
+!data/set2/IMG_8175.MOV
